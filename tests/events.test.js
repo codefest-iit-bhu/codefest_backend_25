@@ -1,22 +1,20 @@
+// 5th dec: Use Jest ESM-compatible mocks.
+import { jest } from "@jest/globals";
+const makeModel = () => Object.fromEntries(["findOne", "find", "findById", "create", "deleteOne", "deleteMany", "aggregate", "findByIdAndUpdate", "findOneAndUpdate"].map(key => [key, jest.fn()]));
 /**
  * Event Routes Tests
- * Covers: addEvent (admin), getEvent, isMember, getTeams (admin)
+ * All the routes: addEvent (admin), getEvent, isMember, getTeams (admin)
  */
 
 import request from "supertest";
-import { app } from "../app.js";
-import { Events } from "../models/events.js";
-import { Members } from "../models/members.js";
-import { Team } from "../models/team.js";
-import { User } from "../models/user.js";
 import { userToken, adminToken, fakeId } from "./helpers.js";
 
-jest.mock("../models/events.js");
-jest.mock("../models/members.js");
-jest.mock("../models/team.js");
-jest.mock("../models/user.js");
-jest.mock("../config/database.js", () => jest.fn());
-jest.mock("../utils/features.js", () => ({
+jest.unstable_mockModule("../models/events.js", () => ({ Events: makeModel() }));
+jest.unstable_mockModule("../models/members.js", () => ({ Members: makeModel() }));
+jest.unstable_mockModule("../models/team.js", () => ({ Team: makeModel() }));
+jest.unstable_mockModule("../models/user.js", () => ({ User: makeModel() }));
+jest.unstable_mockModule("../config/database.js", () => ({ connectDB: jest.fn() }));
+jest.unstable_mockModule("../utils/features.js", () => ({
   convertToDate: jest.fn((d) => new Date()),
   generateRefreshToken: jest.fn().mockResolvedValue("ref_tok"),
   sendJwt: jest.fn(),
@@ -26,6 +24,13 @@ jest.mock("../utils/features.js", () => ({
   generateWinzoUsername: jest.fn().mockResolvedValue("winzo_user"),
   updateCAPoints: jest.fn().mockResolvedValue(true),
 }));
+
+// 5th dec: Load mocked ESM dependencies after registering their factories.
+const { Events } = await import("../models/events.js");
+const { Members } = await import("../models/members.js");
+const { Team } = await import("../models/team.js");
+const { User } = await import("../models/user.js");
+const { app } = await import("../app.js");
 
 const normalUser = { _id: fakeId, role: "user", name: "Normal", email: "u@u.com" };
 const adminUser = {

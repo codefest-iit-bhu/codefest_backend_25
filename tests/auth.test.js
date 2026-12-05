@@ -1,28 +1,48 @@
+// 5th dec: Using Jest ESM-compatible mocks.
+import { jest } from "@jest/globals";
+const makeModel = () => Object.fromEntries(["findOne", "find", "findById", "create", "deleteOne", "deleteMany", "aggregate", "findByIdAndUpdate", "findOneAndUpdate"].map(key => [key, jest.fn()]));
 /**
  * Auth Routes Tests
- * Covers: signup, verify_email, login, logout, refresh-token, set-password
+ * All routes : signup, verify_email, login, logout, refresh-token, set-password
+ * should call jest.unstable_mockModule(...) before mocked modules and  app using dynamic await import(...) inside beforeAll() or at the top level after mocking:
  */
 
 import request from "supertest";
-import { app } from "../app.js";
-import { User } from "../models/user.js";
-import { Verification } from "../models/verification.js";
-import { Session } from "../models/session.js";
 import bcrypt from "bcrypt";
 import { userToken } from "./helpers.js";
 
-// ─── Model Mocks ─────────────────────────────────────────────────────────────
-jest.mock("../models/user.js");
-jest.mock("../models/verification.js");
-jest.mock("../models/session.js");
-jest.mock("../models/ca_request.js", () => ({ CARequest: { findOne: jest.fn() } }));
-jest.mock("../utils/sendVerification.js", () => ({
+// ─── Model Mocks
+//jest.mock fails in ESM module js
+jest.unstable_mockModule("../models/user.js", () => ({ User: makeModel() }));
+jest.unstable_mockModule("../models/verification.js", () => ({ Verification: makeModel() }));
+jest.unstable_mockModule("../models/session.js", () => ({ Session: makeModel() }));
+jest.unstable_mockModule("../models/ca_request.js", () => ({ CARequest: makeModel() }));
+jest.unstable_mockModule("../utils/sendVerification.js", () => ({
   generateOTP: jest.fn().mockReturnValue("123456"),
   sendVerification: jest.fn((email, otp, name, pwd, ref, res) =>
     res.status(200).json({ success: true, message: "OTP sent" })
   ),
 }));
-jest.mock("../config/database.js", () => jest.fn());
+
+
+jest.unstable_mockModule("../config/database.js", () => ({ connectDB: jest.fn() }));
+
+
+// 5th dec: Supply ESM mocks before loading the application.
+jest.unstable_mockModule("../utils/features.js", () => ({
+  generateRefreshToken: jest.fn().mockResolvedValue("refresh_token"),
+  sendJwt: jest.fn((user, res) => res.status(201).json({ success: true })),
+  loadSwaggerWithDynamicUrl: jest.fn().mockReturnValue({}),
+  generateRandomCode: jest.fn(), generateCAReferral: jest.fn(),
+  generateWinzoUsername: jest.fn(), updateCAPoints: jest.fn(), convertToDate: jest.fn(),
+}));
+
+// 5th dec: Load mocked ESM dependencies after registering their factories. mentioned above 
+const { User } = await import("../models/user.js");
+const { Verification } = await import("../models/verification.js");
+const { Session } = await import("../models/session.js");
+const { app } = await import("../app.js");
+
 
 describe("Auth Routes — /api/v1/auth", () => {
   // ─── POST /signup ───────────────────────────────────────────────────────────
@@ -91,11 +111,6 @@ describe("Auth Routes — /api/v1/auth", () => {
       User.create.mockResolvedValue(mockUser);
       Session.create = jest.fn().mockResolvedValue({});
       Verification.deleteOne = jest.fn().mockResolvedValue({});
-
-      jest.mock("../utils/features.js", () => ({
-        generateRefreshToken: jest.fn().mockResolvedValue("refresh_token"),
-        sendJwt: jest.fn((user, res) => res.status(201).json({ success: true })),
-      }));
 
       const res = await request(app)
         .post("/api/v1/auth/verify_email")

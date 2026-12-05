@@ -1,22 +1,20 @@
+// 5th dec: Use Jest ESM-compatible mocks.
+import { jest } from "@jest/globals";
+const makeModel = () => Object.fromEntries(["findOne", "find", "findById", "create", "deleteOne", "deleteMany", "aggregate", "findByIdAndUpdate", "findOneAndUpdate"].map(key => [key, jest.fn()]));
 /**
  * Member Routes Tests
- * Covers: join, getMembers, deleteMember
+ * All the routes: join, getMembers, deleteMember
  */
 
 import request from "supertest";
-import { app } from "../app.js";
-import { Members } from "../models/members.js";
-import { Team } from "../models/team.js";
-import { Events } from "../models/events.js";
-import { User } from "../models/user.js";
 import { userToken, fakeId } from "./helpers.js";
 
-jest.mock("../models/members.js");
-jest.mock("../models/team.js");
-jest.mock("../models/events.js");
-jest.mock("../models/user.js");
-jest.mock("../config/database.js", () => jest.fn());
-jest.mock("../utils/features.js", () => ({
+jest.unstable_mockModule("../models/members.js", () => ({ Members: makeModel() }));
+jest.unstable_mockModule("../models/team.js", () => ({ Team: makeModel() }));
+jest.unstable_mockModule("../models/events.js", () => ({ Events: makeModel() }));
+jest.unstable_mockModule("../models/user.js", () => ({ User: makeModel() }));
+jest.unstable_mockModule("../config/database.js", () => ({ connectDB: jest.fn() }));
+jest.unstable_mockModule("../utils/features.js", () => ({
   updateCAPoints: jest.fn().mockResolvedValue(true),
   generateRefreshToken: jest.fn().mockResolvedValue("ref_tok"),
   sendJwt: jest.fn(),
@@ -26,6 +24,13 @@ jest.mock("../utils/features.js", () => ({
   generateWinzoUsername: jest.fn().mockResolvedValue("winzo_user"),
   convertToDate: jest.fn((d) => new Date(d)),
 }));
+
+// 5th dec: Load mocked ESM dependencies after registering their factories.
+const { Members } = await import("../models/members.js");
+const { Team } = await import("../models/team.js");
+const { Events } = await import("../models/events.js");
+const { User } = await import("../models/user.js");
+const { app } = await import("../app.js");
 
 const mockUser = { _id: fakeId, name: "Test User", email: "test@example.com", role: "user" };
 const mockEvent = {

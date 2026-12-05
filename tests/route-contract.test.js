@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import test from "node:test";
+// 5th dec: Run route checks with the same Jest runner as the other suites.
+import { test } from "@jest/globals";
 
 const routeContracts = {
   "routes/auth.js": ["post(\"/signup\"", "post(\"/verify_email\"", "post(\"/login\"", "delete(\"/logout\"", "get(\"/refresh-token\"", "post(\"/set-password\""],

@@ -1,18 +1,18 @@
+// 5th dec: Use Jest ESM-compatible mocks.
+import { jest } from "@jest/globals";
+const makeModel = () => Object.fromEntries(["findOne", "find", "findById", "create", "deleteOne", "deleteMany", "aggregate", "findByIdAndUpdate", "findOneAndUpdate"].map(key => [key, jest.fn()]));
 /**
  * CA (Campus Ambassador) Routes Tests
- * Covers: register, getMyRequest, getAllRequests, updateRequest, getCALeaderboard
+ * All the routes: register, getMyRequest, getAllRequests, updateRequest, getCALeaderboard
  */
 
 import request from "supertest";
-import { app } from "../app.js";
-import { CARequest } from "../models/ca_request.js";
-import { User } from "../models/user.js";
 import { userToken, adminToken, fakeId } from "./helpers.js";
 
-jest.mock("../models/ca_request.js");
-jest.mock("../models/user.js");
-jest.mock("../config/database.js", () => jest.fn());
-jest.mock("../utils/features.js", () => ({
+jest.unstable_mockModule("../models/ca_request.js", () => ({ CARequest: makeModel() }));
+jest.unstable_mockModule("../models/user.js", () => ({ User: makeModel() }));
+jest.unstable_mockModule("../config/database.js", () => ({ connectDB: jest.fn() }));
+jest.unstable_mockModule("../utils/features.js", () => ({
   generateCAReferral: jest.fn().mockResolvedValue("CA-REFXYZ"),
   updateCAPoints: jest.fn().mockResolvedValue(true),
   generateRefreshToken: jest.fn().mockResolvedValue("ref_tok"),
@@ -22,6 +22,11 @@ jest.mock("../utils/features.js", () => ({
   generateWinzoUsername: jest.fn().mockResolvedValue("winzo_user"),
   convertToDate: jest.fn((d) => new Date(d)),
 }));
+
+// 5th dec: Load mocked ESM dependencies after registering their factories. important
+const { CARequest } = await import("../models/ca_request.js");
+const { User } = await import("../models/user.js");
+const { app } = await import("../app.js");
 
 const normalUser = { _id: fakeId, role: "user", name: "Normal", email: "u@u.com" };
 const adminUser = {
