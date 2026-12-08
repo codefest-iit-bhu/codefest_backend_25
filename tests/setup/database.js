@@ -1,5 +1,7 @@
 import mongoose from "mongoose";
-import { afterAll, afterEach, beforeAll, inject } from "vitest";
+import { afterEach, beforeAll, inject } from "vitest";
+
+let indexesReady = false;
 
 function assertMemoryUri(uri) {
   if (typeof uri !== "string" || !uri.startsWith("mongodb://127.0.0.1:")) {
@@ -25,10 +27,17 @@ beforeAll(async () => {
   const uri = assertMemoryUri(inject("mongoUri"));
 
   if (mongoose.connection.readyState === 0) {
-    await mongoose.connect(uri, { dbName: "codefest_test" });
+    await mongoose.connect(uri, {
+      dbName: "codefest_test",
+      family: 4,
+      serverSelectionTimeoutMS: 10000,
+    });
   }
 
-  await mongoose.connection.syncIndexes();
+  if (!indexesReady && mongoose.connection.readyState === 1) {
+    await mongoose.connection.syncIndexes();
+    indexesReady = true;
+  }
 });
 
 afterEach(async () => {
@@ -41,10 +50,4 @@ afterEach(async () => {
       collection.deleteMany({})
     )
   );
-});
-
-afterAll(async () => {
-  if (mongoose.connection.readyState !== 0) {
-    await mongoose.disconnect();
-  }
 });

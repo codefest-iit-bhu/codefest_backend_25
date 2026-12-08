@@ -9,10 +9,13 @@ vi.mock("@getbrevo/brevo", () => {
     }
   }
 
+  class SendSmtpEmail {}
+
   return {
     TransactionalEmailsApi,
     TransactionalEmailsApiApiKeys: {
       apiKey: "apiKey",
     },
+    SendSmtpEmail,
   };
 });

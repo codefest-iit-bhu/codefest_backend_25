@@ -23,16 +23,16 @@
         <div class='clearfix'>
             
             <div class='fl pad1y space-right2'>
-                <span class="strong">83.9% </span>
+                <span class="strong">100% </span>
                 <span class="quiet">Statements</span>
-                <span class='fraction'>73/87</span>
+                <span class='fraction'>87/87</span>
             </div>
         
             
             <div class='fl pad1y space-right2'>
                 <span class="strong">100% </span>
                 <span class="quiet">Branches</span>
-                <span class='fraction'>2/2</span>
+                <span class='fraction'>5/5</span>
             </div>
         
             
@@ -44,9 +44,9 @@
         
             
             <div class='fl pad1y space-right2'>
-                <span class="strong">83.9% </span>
+                <span class="strong">100% </span>
                 <span class="quiet">Lines</span>
-                <span class='fraction'>73/87</span>
+                <span class='fraction'>87/87</span>
             </div>
         
             
@@ -191,32 +191,32 @@
 <span class="cline-any cline-yes">1x</span>
 <span class="cline-any cline-yes">1x</span>
 <span class="cline-any cline-yes">1x</span>
-<span class="cline-any cline-no">&nbsp;</span>
-<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
 <span class="cline-any cline-yes">1x</span>
 <span class="cline-any cline-yes">1x</span>
 <span class="cline-any cline-yes">1x</span>
 <span class="cline-any cline-yes">1x</span>
 <span class="cline-any cline-yes">1x</span>
 <span class="cline-any cline-yes">1x</span>
-<span class="cline-any cline-no">&nbsp;</span>
-<span class="cline-any cline-no">&nbsp;</span>
-<span class="cline-any cline-no">&nbsp;</span>
-<span class="cline-any cline-no">&nbsp;</span>
-<span class="cline-any cline-no">&nbsp;</span>
-<span class="cline-any cline-no">&nbsp;</span>
-<span class="cline-any cline-no">&nbsp;</span>
-<span class="cline-any cline-no">&nbsp;</span>
-<span class="cline-any cline-no">&nbsp;</span>
-<span class="cline-any cline-no">&nbsp;</span>
 <span class="cline-any cline-yes">1x</span>
 <span class="cline-any cline-yes">1x</span>
 <span class="cline-any cline-yes">1x</span>
 <span class="cline-any cline-yes">1x</span>
 <span class="cline-any cline-yes">1x</span>
 <span class="cline-any cline-yes">1x</span>
-<span class="cline-any cline-no">&nbsp;</span>
-<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
 <span class="cline-any cline-yes">1x</span>
 <span class="cline-any cline-yes">1x</span>
 <span class="cline-any cline-yes">1x</span>
@@ -278,32 +278,32 @@ passport.use(
       scope: ["profile", "email"],
     },
     async function (accessToken, refreshToken, profile, cb) {
-<span class="cstat-no" title="statement not covered" >      return createGoogleUser(accessToken, refreshToken, profile, cb);</span>
-<span class="cstat-no" title="statement not covered" >    }</span>
+      return createGoogleUser(accessToken, refreshToken, profile, cb);
+    }
   )
 );
 &nbsp;
 app.get(
   "/api/v1/Oauth2/google",
   (req, res, next) =&gt; {
-<span class="cstat-no" title="statement not covered" >    const { referralCode } = req.query;</span>
-<span class="cstat-no" title="statement not covered" >    const frontendUrl = req.headers.referer;</span>
-<span class="cstat-no" title="statement not covered" >    const state = JSON.stringify({ frontendUrl, referralCode });</span>
-<span class="cstat-no" title="statement not covered" >    const authUrl = passport.authenticate("google", {</span>
-<span class="cstat-no" title="statement not covered" >      scope: ["profile", "email"],</span>
-<span class="cstat-no" title="statement not covered" >      state,</span>
-<span class="cstat-no" title="statement not covered" >    });</span>
-<span class="cstat-no" title="statement not covered" ></span>
-<span class="cstat-no" title="statement not covered" >    authUrl(req, res, next);</span>
-<span class="cstat-no" title="statement not covered" >  }</span>
+    const { referralCode } = req.query;
+    const frontendUrl = req.headers.referer;
+    const state = JSON.stringify({ frontendUrl, referralCode });
+    const authUrl = passport.authenticate("google", {
+      scope: ["profile", "email"],
+      state,
+    });
+&nbsp;
+    authUrl(req, res, next);
+  }
 );
 &nbsp;
 app.get(
   "/api/v1/Oauth2/google/callback",
   cbMiddleware,
   async (req, res, next) =&gt; {
-<span class="cstat-no" title="statement not covered" >    googleCallback(req.user, req, res, next);</span>
-<span class="cstat-no" title="statement not covered" >  }</span>
+    googleCallback(req.user, req, res, next);
+  }
 );
 &nbsp;
 app.use("/api/v1/auth", authRouter);
@@ -331,7 +331,7 @@ app.use(errorMiddleware);
             <div class='footer quiet pad2 space-top1 center small'>
                 Code coverage generated by
                 <a href="https://istanbul.js.org/" target="_blank" rel="noopener noreferrer">istanbul</a>
-                at 2026-12-06T13:11:45.084Z
+                at 2026-12-08T19:03:04.111Z
             </div>
         <script src="../prettify.js"></script>
         <script>

@@ -1,6 +1,6 @@
 # API tests
 
-This folder holds the automated API suite for the Codefest backend. PR 1 adds the runner, an isolated database, and tests for the application routes. Later PRs add module and end-to-end tests on this base. Application source is not changed by the suite.
+This folder holds the automated API suite for the Codefest backend. It covers all 51 routes, plus four end-to-end workflows. Application source is not changed by the suite.
 
 ## Architecture
 
@@ -8,9 +8,9 @@ Vitest loads `vitest.config.js` before the Express app. `test.env` sets `NODE_EN
 
 Tests import the Express app from `app.js`. They never import `server.js`, so `connectDB()` is never called.
 
-`tests/setup/globalSetup.js` starts MongoDB Memory Server on `127.0.0.1` and passes that URI to the test worker. `tests/setup/database.js` connects Mongoose only when the URI is a memory-server URI, builds indexes, deletes every collection after each test, and disconnects afterward. The global teardown stops the memory server. Vitest runs test files in one fork (`fileParallelism: false`, `singleFork: true`) so cleanup cannot race.
+`tests/setup/globalSetup.js` starts MongoDB Memory Server on `127.0.0.1` and passes that URI to the test worker. `tests/setup/database.js` connects Mongoose only when the URI is a memory-server URI, builds indexes once, and deletes every collection after each test. The connection stays open for the rest of the worker. The global teardown stops the memory server. Vitest runs test files in one fork with `isolate: false`, so Mongoose models are not compiled again for every file.
 
-`tests/mocks/email.js` replaces `@getbrevo/brevo`. `TransactionalEmailsApi.sendTransacEmail` resolves locally. The real `utils/sendVerification.js` function is left in place for later signup tests.
+`tests/mocks/email.js` replaces `@getbrevo/brevo`, including `SendSmtpEmail`. The real `utils/sendVerification.js` function still runs. `tests/mocks/googleOAuth.js` replaces the Google token and profile methods on the Passport strategy. Those tests do not open a connection to Google.
 
 ## Why these tools
 
@@ -24,13 +24,13 @@ Tests import the Express app from `app.js`. They never import `server.js`, so `c
 ```text
 tests/
 ├── setup/           environment guard, memory database, global server lifecycle
-├── mocks/           external service boundaries
-├── integration/     HTTP tests
-├── reports/         cumulative coverage, known issues, and one file per PR
+├── helpers/         users, tokens, and domain fixtures
+├── mocks/           Brevo and Google boundaries
+├── integration/     one file per route group
+├── e2e/             registration, team, campus ambassador, and stock workflows
+├── reports/         coverage, known issues, and one file per PR
 └── README.md
 ```
-
-`helpers/` and `e2e/` are added in the PR that first needs them. Empty placeholder files are not committed.
 
 ## Requirements
 
@@ -54,12 +54,12 @@ Useful commands:
 ```bash
 npm test
 npm run test:integration
+npm run test:e2e
 npm run test:coverage
 npm run test:watch
-npx vitest run tests/integration/app.test.js
 ```
 
-`npm run test:e2e` is reserved for later workflow tests. Until those files exist, Vitest reports that no test files were found and exits 0 because `passWithNoTests` is enabled. That is not an end-to-end run.
+`npm test` exits 1 while confirmed defects remain. That is the current result, not a broken runner. See `tests/reports/known-issues.md`.
 
 Coverage HTML is written to `coverage/`. That directory is generated output. Do not commit it.
 
@@ -93,4 +93,4 @@ Swagger is loaded from `./docs/swagger.yaml`. Run commands from the repository r
 
 - The first database startup can take longer while the memory-server binary is downloaded. npm 11 may skip the package postinstall until scripts are allowed; `MongoMemoryServer.create()` downloads the binary itself in that case.
 - If setup throws about a non-test MongoDB URI, a shell or `.env` value overrode `NODE_ENV` or `MONGO_URI` before Vitest applied `test.env`. Run through `npm test` from the repository root.
-- Open-handle hangs usually mean Mongoose was not disconnected or the memory server was not stopped. Both are handled in the setup files.
+- The worker keeps one Mongoose connection for the whole run. `tests/setup/globalSetup.js` stops the memory server after the run. Do not import `server.js` from a test, or the suite will also try the blocked placeholder URI.

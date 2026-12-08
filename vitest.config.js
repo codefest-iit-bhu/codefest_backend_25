@@ -11,6 +11,7 @@ export default defineConfig({
     ],
     globalSetup: "./tests/setup/globalSetup.js",
     fileParallelism: false,
+    isolate: false,
     pool: "forks",
     poolOptions: {
       forks: {
@@ -41,6 +42,7 @@ export default defineConfig({
     },
     coverage: {
       provider: "v8",
+      reportOnFailure: true,
       reporter: ["text", "json-summary", "html"],
       reportsDirectory: "./coverage",
       include: [
