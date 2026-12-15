@@ -28,7 +28,11 @@ export const updateUser = async (req, res, next) => {
       return next(new ErrorHandler("Invalid role", 400));
 
     let user = await User.findById(id);
-    user.role = role;
+    if (role) {
+      if (req.user.role !== "admin")
+        return next(new ErrorHandler("Only admin can change roles", 403));
+      user.role = role;
+    }
     if (role !== "admin") {
       if (institute) user.institute = institute;
       if (phone_num) {
