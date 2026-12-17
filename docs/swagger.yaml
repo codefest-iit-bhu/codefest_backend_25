@@ -168,11 +168,12 @@ paths:
           description: Invalid email or password
 
   /auth/logout:
-    get:
+    delete:
       tags:
         - Auth
       summary: Logout the user and clear the authentication cookies.
-      description: Logs out the authenticated user by deleting the refresh token from the session and clearing the JWT cookie.
+      description: Revokes sessions matching the supplied refresh token and clears the JWT cookie. The refresh token is the only credential required.
+      security: []
       parameters:
         - name: X-Refresh-Token
           in: header
@@ -211,6 +212,8 @@ paths:
                     type: string
                     description: Error message describing the failure.
                     example: "Please provide refresh token"
+        "401":
+          description: The refresh token is invalid or expired.
 
   /auth/refresh-token:
     get:
@@ -241,8 +244,8 @@ paths:
                     type: string
                     description: Message confirming token refresh.
                     example: "Token refreshed successfully"
-        "404":
-          description: Refresh token error or session not found.
+        "401":
+          description: The refresh token, session, or account is missing, invalid, or expired.
           content:
             application/json:
               schema:
@@ -350,8 +353,9 @@ paths:
               properties:
                 role:
                   type: string
-                  description: The role to assign (user/ca/admin).
-                  example: "ca"
+                  enum: [user, admin]
+                  description: Only admins can change a user's role. A profile update may include the user's current role.
+                  example: "user"
                 institute:
                   type: string
                   description: The institute to assign.
@@ -382,8 +386,8 @@ paths:
                     example: "john.doe@example.com"
                   role:
                     type: string
-                    description: The role of the user (user/ca/admin).
-                    example: "ca"
+                    enum: [user, admin]
+                    example: "user"
                   institute:
                     type: string
                     description: The institute the user is associated with.

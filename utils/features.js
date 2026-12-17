@@ -1,4 +1,5 @@
 import jwt from "jsonwebtoken";
+import { randomUUID } from "node:crypto";
 import { Session } from "../models/session.js";
 import { Team } from "../models/team.js";
 import fs from "fs"
@@ -36,7 +37,7 @@ export const generateRefreshToken = async (user) => {
   const refreshToken = jwt.sign(
     { _id: user._id },
     process.env.JWT_SECRET_REFRESH,
-    { expiresIn: "30d" }
+    { expiresIn: "30d", jwtid: randomUUID() }
   );
 
   await Session.create({

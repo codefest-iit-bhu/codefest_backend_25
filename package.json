@@ -4,7 +4,8 @@
   "main": "server.js",
   "type": "module",
   "scripts": {
-    "test": "vitest run",
+    "test": "npm run test:auth && vitest run",
+    "test:auth": "node --test test/auth.integration.test.js",
     "test:watch": "vitest",
     "test:integration": "vitest run tests/integration",
     "test:e2e": "vitest run tests/e2e",

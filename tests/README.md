@@ -34,25 +34,26 @@ tests/
 
 ## Requirements
 
-- Node.js 18 or newer. This suite was executed on Node.js v24.18.0.
+- Node.js 20.19.0 or newer. This suite was executed on Node.js v24.18.0.
 - npm 10 or newer. The recorded run used npm 11.16.0.
-- Network access the first time MongoDB Memory Server needs its Windows binary. Later runs use `node_modules/.cache/mongodb-memory-server`.
+- Network access the first time MongoDB Memory Server needs the MongoDB binary. Later runs use `node_modules/.cache/mongodb-memory-server`.
 
 ## Install and run
 
 From a fresh clone:
 
 ```bash
-npm install
+npm ci
 npm test
 ```
 
-`npm install` adds the test tools as devDependencies. It does not change production dependency versions.
+`npm test` runs the auth regression suite and the Vitest API suite. Set `MONGOMS_SYSTEM_BINARY` to use an installed MongoDB binary for both suites.
 
 Useful commands:
 
 ```bash
 npm test
+npm run test:auth
 npm run test:integration
 npm run test:coverage
 npm run test:watch

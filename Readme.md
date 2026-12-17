@@ -19,6 +19,14 @@ This is the backend for Codefest'25, fest conducted by CSE department of IIT (BH
   ```
 - Open `http://localhost:{PORT}/api-docs` to see the API documentation
 
+## API tests
+
+Run `npm ci` and `npm test` to run the auth regression and Vitest API suites.
+Both suites start temporary, loopback-only MongoDB instances with test-only
+credentials. MongoDB Memory Server downloads its binary on the first run.
+Set `MONGOMS_SYSTEM_BINARY` to use a local `mongod` for both suites.
+See [tests/README.md](tests/README.md) for individual commands.
+
 ## Contribution
 
 - Create a branch for the task you're assigned with
