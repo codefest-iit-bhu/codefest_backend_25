@@ -1,5 +1,6 @@
 import ErrorHandler from "../middlewares/error.js";
 import { User } from "../models/user.js";
+import mongoose from "mongoose";
 
 export const getAllUsers = async (req, res, next) => {
   try {
@@ -16,6 +17,8 @@ export const getAllUsers = async (req, res, next) => {
 export const updateUser = async (req, res, next) => {
   try {
     const { id } = req.params;
+    if (!mongoose.isObjectIdOrHexString(id))
+      return next(new ErrorHandler("Invalid user ID", 400));
     if (req.user.role !== "admin" && req.user._id != id)
       return next(
         new ErrorHandler(
@@ -28,17 +31,18 @@ export const updateUser = async (req, res, next) => {
       return next(new ErrorHandler("Invalid role", 400));
 
     let user = await User.findById(id);
-    if (role) {
+    if (!user) return next(new ErrorHandler("User not found", 404));
+    if (role && role !== user.role) {
       if (req.user.role !== "admin")
         return next(new ErrorHandler("Only admin can change roles", 403));
       user.role = role;
     }
     if (role !== "admin") {
       if (institute) user.institute = institute;
-      if (phone_num) {
-        if (phone_num.length !== 10)
+      if (phone_num !== undefined) {
+        if (typeof phone_num !== "string" || phone_num.length !== 10)
           return next(
-            new ErrorHandler("Phone number must be exactly 10 characters")
+            new ErrorHandler("Phone number must be exactly 10 characters", 400)
           );
         user.phone_num = phone_num;
       }

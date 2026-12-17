@@ -167,7 +167,7 @@ export const logout = async (req, res, next) => {
       return next(new ErrorHandler("Invalid Refresh Token", 401));
     }
 
-    await Session.deleteOne({ user: decoded._id, token: refreshToken });
+    await Session.deleteMany({ user: decoded._id, token: refreshToken });
 
     res
       .status(200)
