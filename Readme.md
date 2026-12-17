@@ -19,12 +19,13 @@ This is the backend for Codefest'25, fest conducted by CSE department of IIT (BH
   ```
 - Open `http://localhost:{PORT}/api-docs` to see the API documentation
 
-## Auth integration tests
+## API tests
 
-Run `npm ci` and `npm test` with MongoDB Server (`mongod`) installed locally.
-Set `MONGOD_BINARY` to the binary's absolute path if it is outside your `PATH`.
-The tests start a loopback-only MongoDB with a temporary data directory and
-remove it after the run. They use generated fixtures and test-only credentials.
+Run `npm ci` and `npm test` to run the auth regression and Vitest API suites.
+Both suites start temporary, loopback-only MongoDB instances with test-only
+credentials. MongoDB Memory Server downloads its binary on the first run.
+Set `MONGOMS_SYSTEM_BINARY` to use a local `mongod` for both suites.
+See [tests/README.md](tests/README.md) for individual commands.
 
 ## Contribution
 

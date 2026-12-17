@@ -10,6 +10,7 @@ import { after, before, test } from "node:test";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import mongoose from "mongoose";
+import { MongoBinary } from "mongodb-memory-server";
 import { Session } from "../models/session.js";
 import { User } from "../models/user.js";
 
@@ -35,8 +36,9 @@ before(async () => {
   const uri = `mongodb://127.0.0.1:${port}/codefest_auth_test`;
 
   const mongoLog = join(directory, "mongod.log");
+  const binary = process.env.MONGOD_BINARY || (await MongoBinary.getPath());
   mongo = spawn(
-    process.env.MONGOD_BINARY || "mongod",
+    binary,
     [
       "--bind_ip",
       "127.0.0.1",
