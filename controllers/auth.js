@@ -160,7 +160,14 @@ export const logout = async (req, res, next) => {
     if (!refreshToken)
       return next(new ErrorHandler("Please provide refresh token", 400));
 
-    await Session.deleteOne({ user: req.user._id, refreshToken });
+    let decoded;
+    try {
+      decoded = jwt.verify(refreshToken, process.env.JWT_SECRET_REFRESH);
+    } catch {
+      return next(new ErrorHandler("Invalid Refresh Token", 401));
+    }
+
+    await Session.deleteMany({ user: decoded._id, token: refreshToken });
 
     res
       .status(200)
@@ -184,20 +191,24 @@ export const refreshJwt = async (req, res, next) => {
     if (!refreshToken)
       return next(new ErrorHandler("Invalid Refresh Token", 401));
 
-    const decoded = jwt.decode(refreshToken, process.env.JWT_SECRET);
-    if (!decoded) return next(new ErrorHandler("Invalid Refresh Token", 401));
+    let decoded;
+    try {
+      decoded = jwt.verify(refreshToken, process.env.JWT_SECRET_REFRESH);
+    } catch {
+      return next(new ErrorHandler("Invalid Refresh Token", 401));
+    }
 
-    const session = Session.findOne({ user: decoded._id });
+    const session = await Session.findOne({
+      user: decoded._id,
+      token: refreshToken,
+      expiry: { $gt: new Date() },
+    });
     if (!session) return next(new ErrorHandler("Invalid Refresh Token", 401));
 
-    sendJwt(
-      { _id: session.user },
-      res,
-      next,
-      200,
-      "Token refreshed suuccessfully",
-      refreshToken
-    );
+    const user = await User.findById(session.user);
+    if (!user) return next(new ErrorHandler("Invalid JWT Token", 401));
+
+    sendJwt(user, res, next, 200, "Token refreshed successfully", refreshToken);
   } catch (error) {
     next(error);
   }

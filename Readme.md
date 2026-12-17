@@ -19,6 +19,13 @@ This is the backend for Codefest'25, fest conducted by CSE department of IIT (BH
   ```
 - Open `http://localhost:{PORT}/api-docs` to see the API documentation
 
+## Auth integration tests
+
+Run `npm ci` and `npm test` with MongoDB Server (`mongod`) installed locally.
+Set `MONGOD_BINARY` to the binary's absolute path if it is outside your `PATH`.
+The tests start a loopback-only MongoDB with a temporary data directory and
+remove it after the run. They use generated fixtures and test-only credentials.
+
 ## Contribution
 
 - Create a branch for the task you're assigned with
