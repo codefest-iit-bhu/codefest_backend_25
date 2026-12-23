@@ -1,0 +1,82 @@
+import request from "supertest";
+import { expect, it } from "vitest";
+import { app } from "../../app.js";
+import { Members } from "../../models/members.js";
+import { Team } from "../../models/team.js";
+import { createAccount } from "../helpers/account.js";
+
+it("creates an event and manages registration, team membership, and leadership", async () => {
+  const admin = await createAccount("Admin", "admin");
+  const captain = await createAccount("Captain");
+  const teammate = await createAccount("Teammate");
+  const applicant = await createAccount("Applicant");
+  const eventId = "test-event";
+  const eventDeadline = `31-12-${new Date().getFullYear() + 1}`;
+  const event = { eventId, maxMembers: 2, eventDeadline };
+
+  await captain.request("post", "/event").send(event).expect(403);
+  await admin.request("post", "/event").send(event).expect(201);
+  await admin.request("post", "/event").send(event).expect(400);
+  const eventInfo = await request(app)
+    .get(`/api/v1/event/${eventId}`)
+    .expect(200);
+  expect(eventInfo.body).toMatchObject({ eventId, maxMembers: 2 });
+
+  const name = "Test Team";
+  const availability = () =>
+    request(app).post("/api/v1/team/name_available").send({ name, eventId });
+  await availability().expect(200, { status: "success" });
+  const created = await captain
+    .request("post", "/team/create")
+    .send({ teamName: name, eventId })
+    .expect(201);
+  const teamCode = created.body.teamCode;
+  expect(teamCode).toMatch(/^[A-Z0-9]{5}$/);
+  await availability().expect(200, { status: "failure" });
+
+  await teammate
+    .request("get", `/event/is_member/${eventId}`)
+    .expect(200, { isMember: false });
+  await teammate.request("post", "/member/join").send({ teamCode }).expect(201);
+  await applicant
+    .request("post", "/member/join")
+    .send({ teamCode })
+    .expect(400);
+  await teammate
+    .request("get", `/event/is_member/${eventId}`)
+    .expect(200, { isMember: true, teamName: name });
+
+  const teams = await teammate.request("get", "/team/myTeams").expect(200);
+  expect(teams.body).toHaveLength(1);
+  const teamId = teams.body[0]._id;
+  expect(teams.body[0]).toMatchObject({ teamCode, teamLeader: captain.id });
+  const roster = await captain
+    .request("get", `/member/getMembers/${teamId}`)
+    .expect(200);
+  expect(roster.body.members.map(({ user }) => user._id).sort()).toEqual(
+    [captain.id, teammate.id].sort()
+  );
+  await teammate.request("get", `/event/teams/${eventId}`).expect(403);
+  const eventTeams = await admin
+    .request("get", `/event/teams/${eventId}`)
+    .expect(200);
+  expect(eventTeams.body.map(({ _id }) => _id)).toEqual([teamId]);
+
+  const changed = await captain
+    .request("patch", "/team/changeLeader")
+    .send({ teamCode, newLeader: teammate.id })
+    .expect(200);
+  expect(changed.body.team.teamLeader).toBe(teammate.id);
+  await captain.request("delete", "/team").send({ teamCode }).expect(403);
+  await teammate
+    .request("delete", "/member")
+    .send({ userId: teammate.id, teamId })
+    .expect(400);
+  await captain
+    .request("delete", "/member")
+    .send({ userId: captain.id, teamId })
+    .expect(200);
+  await teammate.request("delete", "/team").send({ teamCode }).expect(200);
+  expect(await Team.exists({ _id: teamId })).toBeNull();
+  expect(await Members.countDocuments({ team: teamId })).toBe(0);
+});

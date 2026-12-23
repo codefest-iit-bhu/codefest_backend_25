@@ -53,15 +53,3 @@ describe("request error handling", () => {
     expect(typeof response.body.error).toBe("string");
   });
 });
-
-describe("external email boundary", () => {
-  it("resolves Brevo sendTransacEmail through the test mock", async () => {
-    const brevo = await import("@getbrevo/brevo");
-    const api = new brevo.TransactionalEmailsApi();
-
-    api.setApiKey(brevo.TransactionalEmailsApiApiKeys.apiKey, "test-brevo-key");
-    const result = await api.sendTransacEmail({});
-
-    expect(result).toEqual({ messageId: "test-message" });
-  });
-});

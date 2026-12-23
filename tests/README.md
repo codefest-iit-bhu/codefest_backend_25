@@ -1,41 +1,33 @@
 # API tests
 
-This folder holds the automated API suite for the Codefest backend. PR 1 adds the runner, an isolated database, and tests for the application routes. Later PRs add module and end-to-end tests on this base. Application source is not changed by the suite.
+The suite sends requests to the Express app without requiring a `.env` file,
+a MongoDB URL, or credentials for Google or Brevo. It covers the app routes,
+auth and user flows, teams, events, ambassadors, Winzo referrals, and the stock game.
 
 ## Architecture
 
-Vitest loads `vitest.config.js` before the Express app. `test.env` sets `NODE_ENV=test` and fake secrets so `config/constants.js` and Passport do not read a development or production configuration. `dotenv` does not override variables that are already set.
-
-Tests import the Express app from `app.js`. They never import `server.js`, so `connectDB()` is never called.
-
-`tests/setup/globalSetup.js` starts MongoDB Memory Server on `127.0.0.1` and passes that URI to the test worker. `tests/setup/database.js` connects Mongoose only when the URI is a memory-server URI, builds indexes, deletes every collection after each test, and disconnects afterward. The global teardown stops the memory server. Vitest runs test files in one fork (`fileParallelism: false`, `singleFork: true`) so cleanup cannot race.
-
-`tests/mocks/email.js` replaces `@getbrevo/brevo`. `TransactionalEmailsApi.sendTransacEmail` resolves locally. The real `utils/sendVerification.js` function is left in place for later signup tests.
-
-## Why these tools
-
-- Vitest runs the existing ES modules without a separate compile step and can set environment variables before application imports.
-- Supertest sends HTTP requests to the exported Express app without binding a public port.
-- MongoDB Memory Server gives each run a disposable MongoDB instance, so tests do not need a local database and cannot use `MONGO_URI`.
-- `@vitest/coverage-v8` reports statement, branch, function, and line coverage for controllers, routes, middlewares, models, utilities, and `app.js`.
+- `tests/setup/env.js` sets test values in each worker before the app loads, including generated JWT secrets, dummy OAuth and Brevo credentials, and placeholder MongoDB environment URLs. The app's dotenv calls preserve those values.
+- `tests/setup/globalSetup.js` starts a disposable MongoDB instance on loopback. Workers connect using the URI supplied by global setup. Each file runs in an isolated worker in sequence, so Mongoose model registration and collection cleanup stay isolated. The runner clears collections between cases and stops MongoDB when the run ends.
+- Supertest exercises the Express app, Passport, and Mongoose without loading `server.js`. The Google callback tests stub the provider's code exchange and profile lookup. The Brevo mock preserves the SDK's payload constructor and intercepts email delivery.
+- V8 coverage includes the full Vitest suite and reports lines, statements, branches, and functions.
 
 ## Layout
 
 ```text
 tests/
-├── setup/           environment guard, memory database, global server lifecycle
-├── mocks/           external service boundaries
-├── integration/     HTTP tests
-├── reports/         cumulative coverage, known issues, and one file per PR
+├── setup/           environment and database setup
+├── mocks/           external service mocks
+├── helpers/         shared fixtures
+├── integration/     API endpoint and authorization checks
+├── e2e/             signup and email verification workflow
+├── reports/         endpoint coverage and PR reports
 └── README.md
 ```
 
-`helpers/` and `e2e/` are added in the PR that first needs them. Empty placeholder files are not committed.
-
 ## Requirements
 
-- Node.js 20.19.0 or newer. This suite was executed on Node.js v24.18.0.
-- npm 10 or newer. The recorded run used npm 11.16.0.
+- Node.js 20.19 or later in the 20.x series, or Node.js 22.12 or later.
+- npm 10 or newer.
 - Network access the first time MongoDB Memory Server needs the MongoDB binary. Later runs use `node_modules/.cache/mongodb-memory-server`.
 
 ## Install and run
@@ -47,7 +39,7 @@ npm ci
 npm test
 ```
 
-`npm test` runs the auth regression suite and the Vitest API suite. Set `MONGOMS_SYSTEM_BINARY` to use an installed MongoDB binary for both suites.
+`npm test` runs every suite. Set `MONGOMS_SYSTEM_BINARY` to the path to an installed MongoDB binary to use it instead of downloading one. The earlier `MONGOD_BINARY` variable also works.
 
 Useful commands:
 
@@ -55,20 +47,17 @@ Useful commands:
 npm test
 npm run test:auth
 npm run test:integration
+npm run test:e2e
 npm run test:coverage
 npm run test:watch
 npx vitest run tests/integration/app.test.js
 ```
 
-`npm run test:e2e` is reserved for later workflow tests. Until those files exist, Vitest reports that no test files were found and exits 0 because `passWithNoTests` is enabled. That is not an end-to-end run.
+`npm run test:auth` runs the auth and Google integration tests plus the signup workflow. A command fails if its filter finds zero test files.
 
 Coverage HTML is written to `coverage/`. That directory is generated output. Do not commit it.
 
-## Environment and isolation
-
-The test process sets fake JWT secrets, fake Google client credentials, `BACKEND_URL=http://127.0.0.1:5000`, `FRONTEND_URL=http://127.0.0.1:5173`, and a fake Brevo key. `MONGO_URI`, `LOCAL_MONGO_URI`, and `MONGO_SCRIPT_URI` point at `127.0.0.1:9`, which is not a server. `tests/setup/env.js` stops the run if those values are missing or replaced. The Mongoose connection accepts only a `mongodb://127.0.0.1:` URI from MongoDB Memory Server.
-
-Swagger is loaded from `./docs/swagger.yaml`. Run commands from the repository root so that relative path resolves.
+Run commands from the repository root so Swagger can resolve `./docs/swagger.yaml`.
 
 ## Adding a test
 
@@ -93,5 +82,5 @@ Swagger is loaded from `./docs/swagger.yaml`. Run commands from the repository r
 ## Troubleshooting
 
 - The first database startup can take longer while the memory-server binary is downloaded. npm 11 may skip the package postinstall until scripts are allowed; `MongoMemoryServer.create()` downloads the binary itself in that case.
-- If setup throws about a non-test MongoDB URI, a shell or `.env` value overrode `NODE_ENV` or `MONGO_URI` before Vitest applied `test.env`. Run through `npm test` from the repository root.
+- The test runner needs permission to bind to loopback for its temporary database and HTTP sockets.
 - Open-handle hangs usually mean Mongoose was not disconnected or the memory server was not stopped. Both are handled in the setup files.

@@ -4,70 +4,70 @@ Inventory source: `app.js` and `routes/`. Count: 51.
 
 | Status | Count |
 |---|---:|
-| Tested | 3 |
-| Not implemented | 48 |
-| Endpoint coverage | 5.88% (3/51) |
+| Tested | 51 |
+| Endpoint coverage | 100% (51/51) |
 
-An endpoint is tested when this suite sends a request to it and asserts the response. That is separate from whether the application behavior is correct, and separate from V8 line coverage.
+An endpoint is counted when the suite sends it a request and asserts the response. This count measures route coverage. V8 reports code coverage separately.
 
-Latest execution: PR 1, `npm test` on 6 Dec 2026. 7 passed, 0 failed, 0 skipped. Exit code 0.
+Latest `npm test` execution on 23 Dec 2026: 20 passed across 7 files.
 
-| Method | Endpoint | PR | Test file | Coverage status | Execution result |
-|---|---|---|---|---|---|
-| POST | /api/v1/auth/signup | | | Not implemented | Not executed |
-| POST | /api/v1/auth/verify_email | | | Not implemented | Not executed |
-| POST | /api/v1/auth/login | | | Not implemented | Not executed |
-| DELETE | /api/v1/auth/logout | | | Not implemented | Not executed |
-| GET | /api/v1/auth/refresh-token | | | Not implemented | Not executed |
-| POST | /api/v1/auth/set-password | | | Not implemented | Not executed |
-| GET | /api/v1/Oauth2/google | | | Not implemented | Not executed |
-| GET | /api/v1/Oauth2/google/callback | | | Not implemented | Not executed |
-| GET | /api/v1/user/all | | | Not implemented | Not executed |
-| GET | /api/v1/user/me | | | Not implemented | Not executed |
-| PATCH | /api/v1/user/:id | | | Not implemented | Not executed |
-| DELETE | /api/v1/user/:id | | | Not implemented | Not executed |
-| POST | /api/v1/team/create | | | Not implemented | Not executed |
-| DELETE | /api/v1/team/ | | | Not implemented | Not executed |
-| PATCH | /api/v1/team/changeLeader | | | Not implemented | Not executed |
-| GET | /api/v1/team/myTeams | | | Not implemented | Not executed |
-| POST | /api/v1/team/name_available | | | Not implemented | Not executed |
-| POST | /api/v1/member/join | | | Not implemented | Not executed |
-| GET | /api/v1/member/getMembers/:teamId | | | Not implemented | Not executed |
-| DELETE | /api/v1/member/ | | | Not implemented | Not executed |
-| POST | /api/v1/event/ | | | Not implemented | Not executed |
-| GET | /api/v1/event/:eventId | | | Not implemented | Not executed |
-| GET | /api/v1/event/is_member/:eventId | | | Not implemented | Not executed |
-| GET | /api/v1/event/teams/:eventId | | | Not implemented | Not executed |
-| POST | /api/v1/ca/ | | | Not implemented | Not executed |
-| GET | /api/v1/ca/my | | | Not implemented | Not executed |
-| PATCH | /api/v1/ca/:id | | | Not implemented | Not executed |
-| GET | /api/v1/ca/all | | | Not implemented | Not executed |
-| GET | /api/v1/ca/leaderboard | | | Not implemented | Not executed |
-| POST | /api/v1/winzo/referrals | | | Not implemented | Not executed |
-| GET | /api/v1/winzo/referrals | | | Not implemented | Not executed |
-| PATCH | /api/v1/winzo/referral/:id | | | Not implemented | Not executed |
-| PATCH | /api/v1/winzo/points | | | Not implemented | Not executed |
-| GET | /api/v1/winzo/leaderboard | | | Not implemented | Not executed |
-| POST | /api/v1/stockGame/config | | | Not implemented | Not executed |
-| POST | /api/v1/stockGame/start/:gameId | | | Not implemented | Not executed |
-| POST | /api/v1/stockGame/end-round/:gameId | | | Not implemented | Not executed |
-| POST | /api/v1/stockGame/start-next-round/:gameId | | | Not implemented | Not executed |
-| POST | /api/v1/stockGame/advance/:gameId | | | Not implemented | Not executed |
-| GET | /api/v1/stockGame/all | | | Not implemented | Not executed |
-| GET | /api/v1/stockGame/active | | | Not implemented | Not executed |
-| GET | /api/v1/stockGame/my-games | | | Not implemented | Not executed |
-| GET | /api/v1/stockGame/details/:gameId | | | Not implemented | Not executed |
-| POST | /api/v1/stockGame/join/:gameId | | | Not implemented | Not executed |
-| GET | /api/v1/stockGame/state/:gameId | | | Not implemented | Not executed |
-| POST | /api/v1/stockGame/buy/:gameId | | | Not implemented | Not executed |
-| POST | /api/v1/stockGame/sell/:gameId | | | Not implemented | Not executed |
-| GET | /api/v1/stockGame/leaderboard/:gameId | | | Not implemented | Not executed |
-| GET | / | 1 | tests/integration/app.test.js | Tested | Passed |
-| GET | /failure | 1 | tests/integration/app.test.js | Tested | Passed |
-| GET | /api-docs/ | 1 | tests/integration/app.test.js | Tested | Passed |
+| Method | Endpoint | Test file | Execution result |
+|---|---|---|---|
+| POST | /api/v1/auth/signup | tests/e2e/signup.test.js | Passed |
+| POST | /api/v1/auth/verify_email | tests/e2e/signup.test.js | Passed |
+| POST | /api/v1/auth/login | tests/integration/auth.test.js | Passed |
+| DELETE | /api/v1/auth/logout | tests/integration/auth.test.js | Passed |
+| GET | /api/v1/auth/refresh-token | tests/integration/auth.test.js | Passed |
+| POST | /api/v1/auth/set-password | tests/integration/google.test.js | Passed |
+| GET | /api/v1/Oauth2/google | tests/integration/google.test.js | Passed |
+| GET | /api/v1/Oauth2/google/callback | tests/integration/google.test.js | Passed |
+| GET | /api/v1/user/all | tests/integration/auth.test.js | Passed |
+| GET | /api/v1/user/me | tests/integration/auth.test.js | Passed |
+| PATCH | /api/v1/user/:id | tests/integration/auth.test.js | Passed |
+| DELETE | /api/v1/user/:id | tests/integration/auth.test.js | Passed |
+| POST | /api/v1/team/create | tests/integration/teams.test.js | Passed |
+| DELETE | /api/v1/team/ | tests/integration/teams.test.js | Passed |
+| PATCH | /api/v1/team/changeLeader | tests/integration/teams.test.js | Passed |
+| GET | /api/v1/team/myTeams | tests/integration/teams.test.js | Passed |
+| POST | /api/v1/team/name_available | tests/integration/teams.test.js | Passed |
+| POST | /api/v1/member/join | tests/integration/teams.test.js | Passed |
+| GET | /api/v1/member/getMembers/:teamId | tests/integration/teams.test.js | Passed |
+| DELETE | /api/v1/member/ | tests/integration/teams.test.js | Passed |
+| POST | /api/v1/event/ | tests/integration/teams.test.js | Passed |
+| GET | /api/v1/event/:eventId | tests/integration/teams.test.js | Passed |
+| GET | /api/v1/event/is_member/:eventId | tests/integration/teams.test.js | Passed |
+| GET | /api/v1/event/teams/:eventId | tests/integration/teams.test.js | Passed |
+| POST | /api/v1/ca/ | tests/integration/referrals.test.js | Passed |
+| GET | /api/v1/ca/my | tests/integration/referrals.test.js | Passed |
+| PATCH | /api/v1/ca/:id | tests/integration/referrals.test.js | Passed |
+| GET | /api/v1/ca/all | tests/integration/referrals.test.js | Passed |
+| GET | /api/v1/ca/leaderboard | tests/integration/referrals.test.js | Passed |
+| POST | /api/v1/winzo/referrals | tests/integration/referrals.test.js | Passed |
+| GET | /api/v1/winzo/referrals | tests/integration/referrals.test.js | Passed |
+| PATCH | /api/v1/winzo/referral/:id | tests/integration/referrals.test.js | Passed |
+| PATCH | /api/v1/winzo/points | tests/integration/referrals.test.js | Passed |
+| GET | /api/v1/winzo/leaderboard | tests/integration/referrals.test.js | Passed |
+| POST | /api/v1/stockGame/config | tests/integration/stock-game.test.js | Passed |
+| POST | /api/v1/stockGame/start/:gameId | tests/integration/stock-game.test.js | Passed |
+| POST | /api/v1/stockGame/end-round/:gameId | tests/integration/stock-game.test.js | Passed |
+| POST | /api/v1/stockGame/start-next-round/:gameId | tests/integration/stock-game.test.js | Passed |
+| POST | /api/v1/stockGame/advance/:gameId | tests/integration/stock-game.test.js | Passed |
+| GET | /api/v1/stockGame/all | tests/integration/stock-game.test.js | Passed |
+| GET | /api/v1/stockGame/active | tests/integration/stock-game.test.js | Passed |
+| GET | /api/v1/stockGame/my-games | tests/integration/stock-game.test.js | Passed |
+| GET | /api/v1/stockGame/details/:gameId | tests/integration/stock-game.test.js | Passed |
+| POST | /api/v1/stockGame/join/:gameId | tests/integration/stock-game.test.js | Passed |
+| GET | /api/v1/stockGame/state/:gameId | tests/integration/stock-game.test.js | Passed |
+| POST | /api/v1/stockGame/buy/:gameId | tests/integration/stock-game.test.js | Passed |
+| POST | /api/v1/stockGame/sell/:gameId | tests/integration/stock-game.test.js | Passed |
+| GET | /api/v1/stockGame/leaderboard/:gameId | tests/integration/stock-game.test.js | Passed |
+| GET | / | tests/integration/app.test.js | Passed |
+| GET | /failure | tests/integration/app.test.js | Passed |
+| GET | /api-docs/ | tests/integration/app.test.js | Passed |
 
 `GET /api-docs` is the same Swagger mount. `serve-static` returns 301 with `Location: /api-docs/`. That redirect is asserted in the `/api-docs/` row; it is not a separate inventory entry.
 
 `GET /not-a-real-route` and malformed JSON are not inventory endpoints. Both were executed in `tests/integration/app.test.js` and passed. See `tests/reports/known-issues.md`.
 
-V8 coverage for this run is not endpoint coverage. Statements 28.67%, branches 57.14% (7 branches seen), functions 3.07%, lines 28.67%. Controller functions were not called.
+V8 coverage for the full suite is 85.09% lines, 85.09% statements, 53.96% branches,
+and 100% functions.

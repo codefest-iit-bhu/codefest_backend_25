@@ -21,10 +21,11 @@ This is the backend for Codefest'25, fest conducted by CSE department of IIT (BH
 
 ## API tests
 
-Run `npm ci` and `npm test` to run the auth regression and Vitest API suites.
-Both suites start temporary, loopback-only MongoDB instances with test-only
-credentials. MongoDB Memory Server downloads its binary on the first run.
-Set `MONGOMS_SYSTEM_BINARY` to use a local `mongod` for both suites.
+Run `npm ci` and `npm test` to run the API, auth, and signup tests.
+The suite supplies its own JWT and OAuth values, mocks Google and Brevo, and
+starts a disposable MongoDB instance on loopback. It runs without a `.env`
+file or a hosted database. MongoDB Memory Server downloads its binary on
+the first run. Set `MONGOMS_SYSTEM_BINARY` to use a local `mongod`.
 See [tests/README.md](tests/README.md) for individual commands.
 
 ## Contribution

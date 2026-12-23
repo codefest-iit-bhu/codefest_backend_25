@@ -1,22 +1,15 @@
 import { MongoMemoryServer } from "mongodb-memory-server";
 
 export async function setup({ provide }) {
-  const server = await MongoMemoryServer.create();
-  const uri = server.getUri();
+  const systemBinary =
+    process.env.MONGOMS_SYSTEM_BINARY || process.env.MONGOD_BINARY;
+  const server = await MongoMemoryServer.create({
+    instance: { ip: "127.0.0.1", dbName: "codefest_test" },
+    binary: { systemBinary },
+  });
 
-  if (!uri.startsWith("mongodb://127.0.0.1:")) {
+  provide("mongoUri", server.getUri("codefest_test"));
+  return async () => {
     await server.stop();
-    throw new Error(
-      "MongoDB Memory Server did not bind to 127.0.0.1. Refusing to continue."
-    );
-  }
-
-  globalThis.__MONGOD__ = server;
-  provide("mongoUri", uri);
-}
-
-export async function teardown() {
-  if (globalThis.__MONGOD__) {
-    await globalThis.__MONGOD__.stop();
-  }
+  };
 }

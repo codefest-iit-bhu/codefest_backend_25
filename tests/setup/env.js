@@ -1,36 +1,23 @@
-const required = [
-  "JWT_SECRET",
-  "JWT_SECRET_REFRESH",
-  "GOOGLE_CLIENT_ID",
-  "GOOGLE_CLIENT_SECRET",
-  "BACKEND_URL",
-  "FRONTEND_URL",
-  "BREVO_API_KEY",
-  "BREVO_SENDER_EMAIL",
-];
+import { randomBytes } from "node:crypto";
 
-if (process.env.NODE_ENV !== "test") {
-  throw new Error(
-    `Refusing to run tests with NODE_ENV=${process.env.NODE_ENV}. Tests must not use the development or production configuration.`
-  );
-}
+const blockedMongoUri = "mongodb://127.0.0.1:9/refused-not-used";
 
-for (const key of required) {
-  if (!process.env[key]) {
-    throw new Error(`Missing test environment variable ${key}`);
-  }
-}
-
-const blockedUris = [
-  process.env.MONGO_URI,
-  process.env.LOCAL_MONGO_URI,
-  process.env.MONGO_SCRIPT_URI,
-];
-
-for (const uri of blockedUris) {
-  if (!uri || !uri.includes("127.0.0.1:9/refused-not-used")) {
-    throw new Error(
-      "A development or production MongoDB URI is configured. Tests refuse to start."
-    );
-  }
-}
+Object.assign(process.env, {
+  NODE_ENV: "test",
+  PORT: "0",
+  JWT_SECRET: randomBytes(32).toString("hex"),
+  JWT_SECRET_REFRESH: randomBytes(32).toString("hex"),
+  GOOGLE_CLIENT_ID: "test-google-client-id",
+  GOOGLE_CLIENT_SECRET: "test-google-client-secret",
+  BACKEND_URL: "http://127.0.0.1:5000",
+  FRONTEND_URL: "http://127.0.0.1:5173/",
+  LOCAL_BACKEND_URL: "http://127.0.0.1:5000",
+  LOCAL_FRONTEND_URL: "http://127.0.0.1:5173/",
+  MONGO_URI: blockedMongoUri,
+  LOCAL_MONGO_URI: blockedMongoUri,
+  MONGO_SCRIPT_URI: blockedMongoUri,
+  BREVO_API_KEY: "test-brevo-key",
+  BREVO_SENDER_EMAIL: "noreply@example.test",
+  BREVO_SENDER_NAME: "Codefest Test",
+  SMTP_APP_PASS: "test-smtp-unused",
+});

@@ -1,18 +1,18 @@
-import { vi } from "vitest";
+import { TransactionalEmailsApi } from "@getbrevo/brevo";
+import { beforeEach, vi } from "vitest";
 
-vi.mock("@getbrevo/brevo", () => {
-  class TransactionalEmailsApi {
-    setApiKey() {}
+vi.mock("@getbrevo/brevo", async (importOriginal) => {
+  const brevo = await importOriginal();
+  class TestTransactionalEmailsApi extends brevo.TransactionalEmailsApi {}
+  TestTransactionalEmailsApi.prototype.sendTransacEmail = vi.fn();
 
-    async sendTransacEmail() {
-      return { messageId: "test-message" };
-    }
-  }
+  return { ...brevo, TransactionalEmailsApi: TestTransactionalEmailsApi };
+});
 
-  return {
-    TransactionalEmailsApi,
-    TransactionalEmailsApiApiKeys: {
-      apiKey: "apiKey",
-    },
-  };
+export const sendTransacEmail =
+  TransactionalEmailsApi.prototype.sendTransacEmail;
+
+beforeEach(() => {
+  sendTransacEmail.mockReset();
+  sendTransacEmail.mockResolvedValue({ messageId: "test-message" });
 });
