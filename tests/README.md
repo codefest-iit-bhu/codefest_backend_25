@@ -1,14 +1,14 @@
 # API tests
 
 The suite sends requests to the Express app without requiring a `.env` file,
-a MongoDB URL, or credentials for Google or Brevo. It covers the app routes,
+a MongoDB URL, or credentials for Google or Amazon SES. It covers the app routes,
 auth and user flows, teams, events, ambassadors, Winzo referrals, and the stock game.
 
 ## Architecture
 
-- `tests/setup/env.js` sets test values in each worker before the app loads, including generated JWT secrets, dummy OAuth and Brevo credentials, and placeholder MongoDB environment URLs. The app's dotenv calls preserve those values.
+- `tests/setup/env.js` sets test values in each worker before the app loads, including generated JWT secrets, dummy OAuth and SES SMTP credentials, and placeholder MongoDB environment URLs. The app's dotenv calls preserve those values.
 - `tests/setup/globalSetup.js` starts a disposable MongoDB instance on loopback. Workers connect using the URI supplied by global setup. Each file runs in an isolated worker in sequence, so Mongoose model registration and collection cleanup stay isolated. The runner clears collections between cases and stops MongoDB when the run ends.
-- Supertest exercises the Express app, Passport, and Mongoose without loading `server.js`. The Google callback tests stub the provider's code exchange and profile lookup. The Brevo mock preserves the SDK's payload constructor and intercepts email delivery.
+- Supertest exercises the Express app, Passport, and Mongoose without loading `server.js`. The Google callback tests stub the provider's code exchange and profile lookup. The Nodemailer mock captures SMTP settings and email payloads without opening a connection.
 - V8 coverage includes the full Vitest suite and reports lines, statements, branches, and functions.
 
 ## Layout

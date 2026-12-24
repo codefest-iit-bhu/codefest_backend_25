@@ -4,9 +4,12 @@ import { afterEach, expect, it, vi } from "vitest";
 import { app } from "../../app.js";
 import { User } from "../../models/user.js";
 import { Verification } from "../../models/verification.js";
-import { sendTransacEmail } from "../mocks/email.js";
+import { createTransport, sendMail } from "../mocks/email.js";
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
 
 const signup = {
   name: "Test Student",
@@ -22,11 +25,18 @@ it("signs up, verifies email, and uses the issued access token", async () => {
     true
   );
   expect(await User.exists({ email: signup.email })).toBeNull();
-  expect(sendTransacEmail).toHaveBeenCalledTimes(1);
-  expect(sendTransacEmail).toHaveBeenCalledWith(
+  expect(createTransport).toHaveBeenCalledExactlyOnceWith({
+    host: "127.0.0.1",
+    port: 587,
+    secure: false,
+    requireTLS: true,
+    auth: { user: "test-smtp-username", pass: "test-smtp-password" },
+  });
+  expect(sendMail).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({
-      to: [{ email: signup.email, name: signup.name }],
-      htmlContent: expect.stringContaining(verification.code),
+      from: { name: "Codefest Test", address: "noreply@example.test" },
+      to: { address: signup.email, name: signup.name },
+      html: expect.stringContaining(verification.code),
     })
   );
 
@@ -57,17 +67,26 @@ it("signs up, verifies email, and uses the issued access token", async () => {
   expect(profile.body).not.toHaveProperty("password");
 
   await request(app).post("/api/v1/auth/signup").send(signup).expect(400);
-  expect(sendTransacEmail).toHaveBeenCalledTimes(1);
+  expect(sendMail).toHaveBeenCalledTimes(1);
 });
 
 it("does not save a pending signup if the email service fails", async () => {
   const emailError = new Error("Test mail rejection");
   const logError = vi.spyOn(console, "error").mockImplementation(() => {});
-  sendTransacEmail.mockRejectedValueOnce(emailError);
+  sendMail.mockRejectedValueOnce(emailError);
   await request(app).post("/api/v1/auth/signup").send(signup).expect(500);
 
-  expect(sendTransacEmail).toHaveBeenCalledTimes(1);
+  expect(sendMail).toHaveBeenCalledTimes(1);
   expect(logError).toHaveBeenCalledWith("Error sending email:", emailError);
   expect(await Verification.exists({ email: signup.email })).toBeNull();
   expect(await User.exists({ email: signup.email })).toBeNull();
+});
+
+it("fails signup before opening SMTP if SES credentials are missing", async () => {
+  vi.stubEnv("SES_SMTP_PASSWORD", "");
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  await request(app).post("/api/v1/auth/signup").send(signup).expect(500);
+
+  expect(createTransport).not.toHaveBeenCalled();
+  expect(await Verification.exists({ email: signup.email })).toBeNull();
 });

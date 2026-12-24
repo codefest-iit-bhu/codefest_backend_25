@@ -19,7 +19,6 @@
   "license": "ISC",
   "description": "",
   "dependencies": {
-    "@getbrevo/brevo": "^3.0.1",
     "bcrypt": "^5.1.1",
     "codefest_backend_25": "file:",
     "cookie-parser": "^1.4.7",
@@ -28,7 +27,7 @@
     "express": "^4.21.1",
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^8.8.3",
-    "nodemailer": "^6.9.16",
+    "nodemailer": "^11.1.0",
     "passport": "^0.7.0",
     "passport-google-oauth20": "^2.0.0",
     "swagger-ui-express": "^5.0.1",

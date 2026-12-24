@@ -16,8 +16,9 @@ Object.assign(process.env, {
   MONGO_URI: blockedMongoUri,
   LOCAL_MONGO_URI: blockedMongoUri,
   MONGO_SCRIPT_URI: blockedMongoUri,
-  BREVO_API_KEY: "test-brevo-key",
-  BREVO_SENDER_EMAIL: "noreply@example.test",
-  BREVO_SENDER_NAME: "Codefest Test",
-  SMTP_APP_PASS: "test-smtp-unused",
+  SES_SMTP_HOST: "127.0.0.1",
+  SES_SMTP_USERNAME: "test-smtp-username",
+  SES_SMTP_PASSWORD: "test-smtp-password",
+  SES_SENDER_EMAIL: "noreply@example.test",
+  SES_SENDER_NAME: "Codefest Test",
 });

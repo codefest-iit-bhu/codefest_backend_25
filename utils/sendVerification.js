@@ -1,4 +1,4 @@
-import * as Brevo from "@getbrevo/brevo";
+import nodemailer from "nodemailer";
 import { Verification } from "../models/verification.js";
 
 export function generateOTP() {
@@ -15,19 +15,29 @@ export const sendVerification = async (
   res
 ) => {
   try {
-    const apiInstance = new Brevo.TransactionalEmailsApi();
-    apiInstance.setApiKey(
-      Brevo.TransactionalEmailsApiApiKeys.apiKey,
-      process.env.BREVO_API_KEY
-    );
+    const {
+      SES_SMTP_HOST = "email-smtp.ap-south-1.amazonaws.com",
+      SES_SMTP_USERNAME,
+      SES_SMTP_PASSWORD,
+      SES_SENDER_EMAIL,
+      SES_SENDER_NAME,
+    } = process.env;
+    if (!SES_SMTP_USERNAME || !SES_SMTP_PASSWORD || !SES_SENDER_EMAIL) {
+      throw new Error("Missing Amazon SES SMTP credentials or sender email");
+    }
+
+    const transporter = nodemailer.createTransport({
+      host: SES_SMTP_HOST,
+      port: 587,
+      secure: false,
+      requireTLS: true,
+      auth: { user: SES_SMTP_USERNAME, pass: SES_SMTP_PASSWORD },
+    });
 
     const image_url =
       "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTP63mBXmRPHkCh88H6n2upFPU-8ibISHho3A&s";
 
-    const sendSmtpEmail = new Brevo.SendSmtpEmail();
-
-    sendSmtpEmail.subject = "Email Verification - Codefest'26";
-    sendSmtpEmail.htmlContent = `
+    const html = `
       <html lang="en">
       <body>
         <table align="center" width="100%" cellpadding="0" cellspacing="0">
@@ -72,19 +82,15 @@ export const sendVerification = async (
       </html>
     `;
 
-    sendSmtpEmail.sender = {
-      name: process.env.BREVO_SENDER_NAME || "Codefest'26",
-      email: process.env.BREVO_SENDER_EMAIL,
-    };
-
-    sendSmtpEmail.to = [
-      {
-        email: to,
-        name: name,
+    await transporter.sendMail({
+      from: {
+        name: SES_SENDER_NAME || "Codefest'26",
+        address: SES_SENDER_EMAIL,
       },
-    ];
-
-    const result = await apiInstance.sendTransacEmail(sendSmtpEmail);
+      to: { name, address: to },
+      subject: "Email Verification - Codefest'26",
+      html,
+    });
 
     await Verification.findOneAndUpdate(
       { email: to },
@@ -105,10 +111,6 @@ export const sendVerification = async (
     });
   } catch (error) {
     console.error("Error sending email:", error);
-
-    if (error.response) {
-      console.error("Brevo API Error:", error.response.body);
-    }
 
     res.status(500).json({
       status: "error",
