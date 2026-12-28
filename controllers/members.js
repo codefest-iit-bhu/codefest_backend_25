@@ -4,28 +4,21 @@ import ErrorHandler from "../middlewares/error.js";
 import { Team } from "../models/team.js";
 import { User } from "../models/user.js";
 import { updateCAPoints } from "../utils/features.js";
+import { requireOpenRegistration } from "../utils/eventRegistration.js";
 
 export const joinTeam = async (req, res, next) => {
   try {
     const { teamCode } = req.body;
     const team = await Team.findOne({ teamCode });
     if (!team) return next(new ErrorHandler("Team not found", 404));
-    const members = await Members.find({ team: team._id });
-
-    if (!team) {
-      return next(new ErrorHandler("Invalid Team Code", 404));
-    }
 
     const eventId = team.event;
     const event = await Events.findById(eventId);
-    const maxMembers = event.maxMembers;
-    const currentDate = new Date();
-    const eventDeadline = new Date(event.eventDeadline);
+    if (!event) return next(new ErrorHandler("Event Not Found", 404));
 
-    if (currentDate > eventDeadline) {
-      return next(new ErrorHandler("Event Deadline Passed", 400));
-    }
-    if (members.length >= maxMembers) {
+    requireOpenRegistration(event);
+    const members = await Members.find({ team: team._id });
+    if (members.length >= event.maxMembers) {
       return next(new ErrorHandler("Team is Full", 400));
     }
 
@@ -37,6 +30,7 @@ export const joinTeam = async (req, res, next) => {
       return next(new ErrorHandler("Already Registered", 400));
     }
 
+    requireOpenRegistration(event);
     await Members.create({
       team: team._id,
       user: req.user._id,

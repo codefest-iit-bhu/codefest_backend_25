@@ -2,6 +2,7 @@ import { Team } from "../models/team.js";
 import { Members } from "../models/members.js";
 import { Events } from "../models/events.js";
 import { generateRandomCode, updateCAPoints } from "../utils/features.js";
+import { requireOpenRegistration } from "../utils/eventRegistration.js";
 import ErrorHandler from "../middlewares/error.js";
 import mongoose from "mongoose";
 
@@ -9,6 +10,7 @@ export const createTeam = async (req, res, next) => {
   try {
     let { teamName, eventId } = req.body;
     const event = await Events.findOne({ eventId });
+    if (!event) return next(new ErrorHandler("Event Not Found", 404));
     teamName = teamName.trim();
 
     if (await Team.findOne({ teamName, event: event._id })) {
@@ -19,13 +21,10 @@ export const createTeam = async (req, res, next) => {
       return next(new ErrorHandler("Already Registered", 400));
     }
 
-    const currentDate = new Date();
-    const eventDeadline = new Date(event.eventDeadline);
-    if (currentDate > eventDeadline) {
-      return next(new ErrorHandler("Event Deadline Passed", 400));
-    }
+    requireOpenRegistration(event);
 
     const teamCode = await generateRandomCode();
+    requireOpenRegistration(event);
     const team = await Team.create({
       teamName,
       teamCode,
@@ -210,6 +209,7 @@ export const nameAvailable = async (req, res, next) => {
   try {
     const { name, eventId } = req.body;
     const event = await Events.findOne({ eventId });
+    if (!event) return next(new ErrorHandler("Event Not Found", 404));
     const team = await Team.findOne({ teamName: name, event: event._id });
     if (team) return res.status(200).json({ status: "failure" });
     else return res.status(200).json({ status: "success" });

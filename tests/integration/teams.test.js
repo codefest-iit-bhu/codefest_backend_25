@@ -1,9 +1,29 @@
 import request from "supertest";
 import { expect, it } from "vitest";
 import { app } from "../../app.js";
+import { Events } from "../../models/events.js";
 import { Members } from "../../models/members.js";
 import { Team } from "../../models/team.js";
 import { createAccount } from "../helpers/account.js";
+
+it("returns 404 for an event absent from the local catalog", async () => {
+  const account = await createAccount("Participant");
+  const eventId = "6";
+  const notFound = { success: false, error: "Event Not Found" };
+
+  await request(app).get(`/api/v1/event/${eventId}`).expect(404, notFound);
+  await account
+    .request("get", `/event/is_member/${eventId}`)
+    .expect(404, notFound);
+  await account
+    .request("post", "/team/create")
+    .send({ eventId, teamName: "Test Team" })
+    .expect(404, notFound);
+  await request(app)
+    .post("/api/v1/team/name_available")
+    .send({ eventId, name: "Test Team" })
+    .expect(404, notFound);
+});
 
 it("creates an event and manages registration, team membership, and leadership", async () => {
   const admin = await createAccount("Admin", "admin");
@@ -15,12 +35,21 @@ it("creates an event and manages registration, team membership, and leadership",
   const event = { eventId, maxMembers: 2, eventDeadline };
 
   await captain.request("post", "/event").send(event).expect(403);
-  await admin.request("post", "/event").send(event).expect(201);
+  const addedEvent = await admin
+    .request("post", "/event")
+    .send(event)
+    .expect(201);
+  const eventObjectId = addedEvent.body.event._id;
   await admin.request("post", "/event").send(event).expect(400);
+  await Events.findByIdAndUpdate(eventObjectId, { registrations_open: true });
   const eventInfo = await request(app)
     .get(`/api/v1/event/${eventId}`)
     .expect(200);
-  expect(eventInfo.body).toMatchObject({ eventId, maxMembers: 2 });
+  expect(eventInfo.body).toMatchObject({
+    eventId,
+    maxMembers: 2,
+    registrations_open: true,
+  });
 
   const name = "Test Team";
   const availability = () =>
@@ -37,6 +66,24 @@ it("creates an event and manages registration, team membership, and leadership",
   await teammate
     .request("get", `/event/is_member/${eventId}`)
     .expect(200, { isMember: false });
+
+  await Events.findByIdAndUpdate(eventObjectId, { registrations_open: false });
+  const closed = { success: false, error: "Registration Closed" };
+  await captain
+    .request("get", `/event/is_member/${eventId}`)
+    .expect(200, { isMember: true, teamName: name });
+  const closedTeams = await captain.request("get", "/team/myTeams").expect(200);
+  expect(closedTeams.body).toMatchObject([{ teamCode }]);
+  await teammate
+    .request("post", "/member/join")
+    .send({ teamCode })
+    .expect(400, closed);
+  await teammate
+    .request("post", "/team/create")
+    .send({ teamName: "Another Team", eventId })
+    .expect(400, closed);
+
+  await Events.findByIdAndUpdate(eventObjectId, { registrations_open: true });
   await teammate.request("post", "/member/join").send({ teamCode }).expect(201);
   await applicant
     .request("post", "/member/join")

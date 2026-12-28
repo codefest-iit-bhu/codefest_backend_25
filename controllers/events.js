@@ -36,7 +36,8 @@ export const addEvent = async (req, res, next) => {
 export const isMember = async (req, res, next) => {
   try {
     const { eventId } = req.params;
-    const event = await Events.findOne({ eventId })
+    const event = await Events.findOne({ eventId });
+    if (!event) return next(new ErrorHandler("Event Not Found", 404));
     const memberDoc = await Members.findOne({ user: req.user._id, event: event._id }).populate("team", "teamName")
     if (memberDoc) {
       res.json({
@@ -56,8 +57,9 @@ export const isMember = async (req, res, next) => {
 export const getEvent = async (req, res, next) => {
   try {
     const { eventId } = req.params;
-    const event = await Events.findOne({ eventId })
-    return res.status(200).json(event)
+    const event = await Events.findOne({ eventId });
+    if (!event) return next(new ErrorHandler("Event Not Found", 404));
+    return res.status(200).json(event);
   } catch (error) {
     next(error)
   }
@@ -70,6 +72,7 @@ export const getTeams = async (req, res, next) => {
     }
     const { eventId } = req.params;
     const event = await Events.findOne({ eventId });
+    if (!event) return next(new ErrorHandler("Event Not Found", 404));
     const teams = await Team.aggregate([
       {
         $lookup: {
