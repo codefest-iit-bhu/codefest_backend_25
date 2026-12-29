@@ -12,7 +12,12 @@ This is the backend for Codefest'25, fest conducted by CSE department of IIT (BH
   npm i
   ```
 
-- Create a .env in the root folder using the .env.example given
+- Create a .env in the root folder using the .env.example given.
+- Point the application at a MongoDB replica set or sharded cluster. CA application
+  updates, signup completion, and team or member removal use transactions. For local
+  development, a single-node replica set is sufficient. Set
+  `LOCAL_MONGO_URI=mongodb://127.0.0.1:27017/?replicaSet=rs0` if the local
+  replica set is named `rs0`.
 - Run the development server using:
   ```bash
   npm run dev
@@ -23,7 +28,7 @@ This is the backend for Codefest'25, fest conducted by CSE department of IIT (BH
 
 Run `npm ci` and `npm test` to run the API, auth, and signup tests.
 The suite supplies its own JWT and OAuth values, mocks Google and SES email, and
-starts a disposable MongoDB instance on loopback. It runs without a `.env`
+starts a disposable single-node MongoDB replica set on loopback. It runs without a `.env`
 file or a hosted database. MongoDB Memory Server downloads its binary on
 the first run. Set `MONGOMS_SYSTEM_BINARY` to use a local `mongod`.
 See [tests/README.md](tests/README.md) for individual commands.

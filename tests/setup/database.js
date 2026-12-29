@@ -5,7 +5,7 @@ let connected = false;
 
 beforeAll(async () => {
   const uri = inject("mongoUri");
-  if (!/^mongodb:\/\/127\.0\.0\.1:\d+\/codefest_test$/.test(uri)) {
+  if (!/^mongodb:\/\/127\.0\.0\.1:\d+\/codefest_test\?replicaSet=codefest_test$/.test(uri)) {
     throw new Error("Expected the loopback MongoDB URI from test setup");
   }
   if (mongoose.connection.readyState !== 0) {

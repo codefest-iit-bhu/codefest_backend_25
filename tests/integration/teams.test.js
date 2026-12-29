@@ -1,6 +1,8 @@
 import request from "supertest";
 import { expect, it } from "vitest";
 import { app } from "../../app.js";
+import { CARequest } from "../../models/ca_request.js";
+import { User } from "../../models/user.js";
 import { Events } from "../../models/events.js";
 import { Members } from "../../models/members.js";
 import { Team } from "../../models/team.js";
@@ -29,6 +31,29 @@ it("creates an event and manages registration, team membership, and leadership",
   const admin = await createAccount("Admin", "admin");
   const captain = await createAccount("Captain");
   const teammate = await createAccount("Teammate");
+  const captainReferrer = await createAccount("CaptainReferrer");
+  const teammateReferrer = await createAccount("TeammateReferrer");
+  const captainCA = (
+    await captainReferrer
+      .request("post", "/ca")
+      .send({ institute: "Institute" })
+      .expect(201)
+  ).body;
+  const teammateCA = (
+    await teammateReferrer
+      .request("post", "/ca")
+      .send({ institute: "Institute" })
+      .expect(201)
+  ).body;
+  await User.updateOne(
+    { _id: captain.id },
+    { referredBy: captainCA.referralCode }
+  );
+  await User.updateOne(
+    { _id: teammate.id },
+    { referredBy: teammateCA.referralCode }
+  );
+
   const applicant = await createAccount("Applicant");
   const eventId = "test-event";
   const eventDeadline = `31-12-${new Date().getFullYear() + 1}`;
@@ -119,11 +144,59 @@ it("creates an event and manages registration, team membership, and leadership",
     .request("delete", "/member")
     .send({ userId: teammate.id, teamId })
     .expect(400);
-  await captain
+  await teammate
     .request("delete", "/member")
     .send({ userId: captain.id, teamId })
     .expect(200);
+  expect((await CARequest.findById(captainCA._id)).points).toBe(0);
+  expect((await CARequest.findById(teammateCA._id)).points).toBe(10);
+  await teammate
+    .request("delete", "/member")
+    .send({ userId: captain.id, teamId })
+    .expect(404);
   await teammate.request("delete", "/team").send({ teamCode }).expect(200);
+  expect((await CARequest.findById(teammateCA._id)).points).toBe(0);
   expect(await Team.exists({ _id: teamId })).toBeNull();
   expect(await Members.countDocuments({ team: teamId })).toBe(0);
+});
+
+it("debits each member once when direct and whole-team removal overlap", async () => {
+  const captain = await createAccount("Captain");
+  const teammate = await createAccount("Teammate");
+  const referrer = await createAccount("Referrer");
+  const { body: ca } = await referrer
+    .request("post", "/ca")
+    .send({ institute: "Institute" })
+    .expect(201);
+  await User.updateMany(
+    { _id: { $in: [captain.id, teammate.id] } },
+    { referredBy: ca.referralCode }
+  );
+  const event = await Events.create({
+    eventId: "race-event",
+    eventDeadline: new Date(Date.now() + 60_000),
+    maxMembers: 2,
+    registrations_open: true,
+  });
+  const {
+    body: { teamCode },
+  } = await captain
+    .request("post", "/team/create")
+    .send({ eventId: event.eventId, teamName: "Race Team" })
+    .expect(201);
+  await teammate.request("post", "/member/join").send({ teamCode }).expect(201);
+  const team = await Team.findOne({ teamCode });
+  expect((await CARequest.findById(ca._id)).points).toBe(20);
+
+  const [memberRemoval, teamRemoval] = await Promise.all([
+    captain
+      .request("delete", "/member")
+      .send({ userId: teammate.id, teamId: team.id }),
+    captain.request("delete", "/team").send({ teamCode }),
+  ]);
+  expect([200, 404]).toContain(memberRemoval.status);
+  expect(teamRemoval.status).toBe(200);
+  expect(await Team.exists({ _id: team.id })).toBeNull();
+  expect(await Members.countDocuments({ team: team.id })).toBe(0);
+  expect((await CARequest.findById(ca._id)).points).toBe(0);
 });

@@ -1,10 +1,10 @@
 import { Team } from "../models/team.js";
 import { Members } from "../models/members.js";
 import { Events } from "../models/events.js";
-import { generateRandomCode, updateCAPoints } from "../utils/features.js";
+import { generateRandomCode } from "../utils/features.js";
 import { requireOpenRegistration } from "../utils/eventRegistration.js";
 import ErrorHandler from "../middlewares/error.js";
-import mongoose from "mongoose";
+import { caScoring, updateCAPoints } from "../utils/caScoring.js";
 
 export const createTeam = async (req, res, next) => {
   try {
@@ -40,7 +40,7 @@ export const createTeam = async (req, res, next) => {
 
     try {
       if (req.user.referredBy) {
-        await updateCAPoints(req.user.referredBy, 10);
+        await updateCAPoints(req.user.referredBy, caScoring.eventRegistration);
       }
     } catch (error) {
       console.error(error);
@@ -59,31 +59,22 @@ export const createTeam = async (req, res, next) => {
 export const deleteTeam = async (req, res, next) => {
   try {
     const { teamCode } = req.body;
-    const team = await Team.findOne({ teamCode });
-
-    if (!team) {
-      return next(new ErrorHandler("Team Not Found", 404));
-    }
-
-    if (team.teamLeader.toString() !== req.user._id.toString()) {
-      return next(new ErrorHandler("Access Denied", 403));
-    }
-
-    const members = await Members.find({ team: team._id }).populate(
-      "user",
-      "referredBy"
-    );
-    for (const member of members) {
-      try {
-        if (member.user && member.user.referredBy) {
-          await updateCAPoints(member.user.referredBy, -10);
-        }
-      } catch (error) {
-        console.error(error);
+    await Team.db.transaction(async (session) => {
+      const team = await Team.findOne({ teamCode }).session(session);
+      if (!team) throw new ErrorHandler("Team Not Found", 404);
+      if (!team.teamLeader.equals(req.user._id)) {
+        throw new ErrorHandler("Access Denied", 403);
       }
-    }
-    await Team.deleteOne({ teamCode });
-    await Members.deleteMany({ team: team._id });
+
+      const members = await Members.find({ team: team._id })
+        .session(session)
+        .populate("user", "referredBy");
+      await team.deleteOne({ session });
+      await Members.deleteMany({ team: team._id }).session(session);
+      for (const member of members) {
+        await updateCAPoints(member.user?.referredBy, -caScoring.eventRegistration, { session });
+      }
+    });
 
     res.status(200).json({
       success: true,

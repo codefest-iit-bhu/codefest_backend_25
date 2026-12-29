@@ -47,9 +47,12 @@ passport.use(
 app.get(
   "/api/v1/Oauth2/google",
   (req, res, next) => {
-    const { referralCode } = req.query;
-    const frontendUrl = req.headers.referer;
-    const state = JSON.stringify({ frontendUrl, referralCode });
+    const { referralCode, returnTo } = req.query;
+    const state = JSON.stringify({
+      frontendUrl,
+      referralCode: typeof referralCode === "string" ? referralCode : undefined,
+      returnTo: typeof returnTo === "string" ? returnTo : undefined,
+    });
     const authUrl = passport.authenticate("google", {
       scope: ["profile", "email"],
       state,

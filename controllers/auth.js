@@ -7,7 +7,8 @@ import jwt from "jsonwebtoken";
 import { generateOTP, sendVerification } from "../utils/sendVerification.js";
 import { Verification } from "../models/verification.js";
 import validator from "validator";
-import { CARequest } from "../models/ca_request.js";
+import { caScoring, updateCAPoints } from "../utils/caScoring.js";
+import { googleRedirect } from "../utils/googleRedirect.js";
 
 export const signup = async (req, res, next) => {
   try {
@@ -62,7 +63,7 @@ export const createGoogleUser = async (
 
 export const googleCallback = async (user, req, res, next) => {
   try {
-    const { frontendUrl, referralCode } = req;
+    const { referralCode, returnTo } = req;
     const email = user.emails[0].value;
     let googleUser = await User.findOne({ email }).select("+password");
 
@@ -71,14 +72,14 @@ export const googleCallback = async (user, req, res, next) => {
         googleUser.referredBy = referralCode;
         await googleUser.save();
       }
-      res.redirect(`${frontendUrl}setPassword?email=${email}`);
+      res.redirect(googleRedirect("/setPassword", { email }, returnTo));
     } else {
       const refreshToken = await generateRefreshToken(googleUser);
       const token = jwt.sign({ _id: googleUser._id }, process.env.JWT_SECRET, {
         expiresIn: "30m",
       });
       res.redirect(
-        `${frontendUrl}backend_redirect?token=${token}&refreshToken=${refreshToken}`
+        googleRedirect("/backend_redirect", { token, refreshToken }, returnTo)
       );
     }
   } catch (error) {
@@ -122,30 +123,21 @@ export const passwordSetter = async (req, res, next) => {
       );
     }
 
-    const user = await User.findOne({ email }).select("+password");
+    const user = await User.db.transaction(async (session) => {
+      const account = await User.findOne({ email })
+        .select("+password")
+        .session(session);
+      if (!account) throw new ErrorHandler("User Not Found", 404);
+      if (account.password) throw new ErrorHandler("Password Already Set", 400);
 
-    if (!user) {
-      return next(new ErrorHandler("User Not Found", 404));
-    }
-
-    if (user.password) {
-      return next(new ErrorHandler("Password Already Set", 400));
-    }
-
-    const hashedpswd = await bcrypt.hash(password, 10);
-
-    const referralCode = user.referredBy;
-    if (referralCode) {
-      const ca = await CARequest.findOne({ referralCode });
-      if (ca && ca.status === "approved") {
-        const points = 20;
-        ca.points += points;
-        await ca.save();
-      }
-    }
-
-    user.password = hashedpswd;
-    await user.save();
+      account.password = await bcrypt.hash(password, 10);
+      await account.save({ session });
+      await updateCAPoints(account.referredBy, caScoring.accountSignup, {
+        approvedOnly: true,
+        session,
+      });
+      return account;
+    });
 
     const refreshToken = await generateRefreshToken(user);
     sendJwt(user, res, next, 201, "User Created Successfully", refreshToken);
@@ -217,28 +209,34 @@ export const refreshJwt = async (req, res, next) => {
 export const verifyEmail = async (req, res, next) => {
   try {
     const { email, otp } = req.body;
-    const verification = await Verification.findOne({ email });
-    if (!verification || verification.code != otp)
-      return next(new ErrorHandler("OTP Invalid or Expired", 400));
-
-    if (verification.referralCode) {
-      const ca = await CARequest.findOne({
-        referralCode: verification.referralCode,
-      });
-      if (ca && ca.status === "approved") {
-        const points = 20;
-        ca.points += points;
-        await ca.save();
+    const user = await User.db.transaction(async (session) => {
+      const verification = await Verification.findOne({ email }).session(
+        session
+      );
+      if (!verification || verification.code != otp) {
+        throw new ErrorHandler("OTP Invalid or Expired", 400);
       }
-    }
-    const user = await User.create({
-      name: verification.name,
-      email: verification.email,
-      password: verification.password,
-      referredBy: verification.referralCode,
+
+      await verification.deleteOne({ session });
+      const [account] = await User.create(
+        [
+          {
+            name: verification.name,
+            email: verification.email,
+            password: verification.password,
+            referredBy: verification.referralCode,
+          },
+        ],
+        { session }
+      );
+      await updateCAPoints(verification.referralCode, caScoring.accountSignup, {
+        approvedOnly: true,
+        session,
+      });
+      return account;
     });
+
     const refreshToken = await generateRefreshToken(user);
-    await Verification.deleteOne({ email });
     sendJwt(user, res, next, 201, "User Created Successfully", refreshToken);
   } catch (error) {
     next(error);

@@ -11,6 +11,10 @@ const schema = new mongoose.Schema({
     required: true,
   },
   ca_brought_by: String,
+  creditedReferralCode: {
+    type: String,
+    select: false,
+  },
   branch: String,
   graduation_year: String,
   contact_number: String,

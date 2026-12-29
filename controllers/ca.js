@@ -1,32 +1,62 @@
 import ErrorHandler from "../middlewares/error.js";
 import { CARequest } from "../models/ca_request.js";
-import { generateCAReferral, updateCAPoints } from "../utils/features.js";
+import { generateCAReferral } from "../utils/features.js";
+import { caScoring, updateCAPoints } from "../utils/caScoring.js";
+
+const applicationFields = [
+  "institute",
+  "userDescription",
+  "branch",
+  "graduation_year",
+  "contact_number",
+  "whatsapp_number",
+];
+
+function applicationDetails(body) {
+  return Object.fromEntries(
+    applicationFields
+      .filter((field) => body[field] !== undefined)
+      .map((field) => [field, body[field]])
+  );
+}
+
+async function validateReferral(value, userId, session) {
+  if (value == null || value === "") return "";
+  if (typeof value !== "string") {
+    throw new ErrorHandler("Invalid Campus Ambassador referral code", 400);
+  }
+  const referralCode = value.trim().toUpperCase();
+  if (!referralCode) return "";
+
+  const referrer = await CARequest.findOne({ referralCode }, "user", {
+    session,
+  });
+  if (!referrer) {
+    throw new ErrorHandler("Invalid Campus Ambassador referral code", 400);
+  }
+  if (referrer.user.equals(userId)) {
+    throw new ErrorHandler(
+      "You cannot use your own Campus Ambassador referral code",
+      400
+    );
+  }
+  return referralCode;
+}
 
 export const register = async (req, res, next) => {
   try {
     const request = await CARequest.findOne({ user: req.user._id });
     if (request)
       return next(new ErrorHandler("CA Request already exists", 400));
-    const {
-      institute,
-      userDescription,
-      ca_brought_by,
-      branch,
-      graduation_year,
-      contact_number,
-      whatsapp_number,
-    } = req.body;
-
+    const ca_brought_by = await validateReferral(
+      req.body.ca_brought_by,
+      req.user._id
+    );
     const referralCode = await generateCAReferral();
     const newRequest = await CARequest.create({
+      ...applicationDetails(req.body),
       user: req.user._id,
-      institute,
-      userDescription,
       ca_brought_by,
-      branch,
-      graduation_year,
-      contact_number,
-      whatsapp_number,
       referralCode,
     });
     res.status(201).json(newRequest);
@@ -60,60 +90,94 @@ export const getAllRequests = async (req, res, next) => {
 
 export const updateRequest = async (req, res, next) => {
   try {
-    const {
-      status,
-      institute,
-      userDescription,
-      adminMessage,
-      ca_brought_by,
-      branch,
-      graduation_year,
-      contact_number,
-      whatsapp_number,
-    } = req.body;
-    let request = await CARequest.findOne({ _id: req.params.id });
-    if (!request) return next(new ErrorHandler("CA request not found", 404));
-    if (req.user.role !== "admin" && status != "pending") {
-      return next(
-        new ErrorHandler(
+    const { status, ca_brought_by, adminMessage } = req.body;
+    const isAdmin = req.user.role === "admin";
+    const updatedRequest = await CARequest.db.transaction(async (session) => {
+      const request = await CARequest.findById(req.params.id)
+        .select("+creditedReferralCode")
+        .session(session);
+      if (!request) throw new ErrorHandler("CA request not found", 404);
+      if (!isAdmin && !request.user.equals(req.user._id)) {
+        throw new ErrorHandler(
+          "You are not allowed to edit this CA request",
+          403
+        );
+      }
+      if (!isAdmin && status !== undefined && status !== "pending") {
+        throw new ErrorHandler(
           "You are not allowed to approve or reject this request",
           403
-        )
-      );
-    }
-
-    if (req.user.role !== "admin") {
-      if (institute) request.institute = institute;
-      if (userDescription) request.userDescription = userDescription;
-      if (ca_brought_by) request.ca_brought_by = ca_brought_by;
-      if (branch) request.branch = branch;
-      if (graduation_year) request.graduation_year = graduation_year;
-      if (contact_number) request.contact_number = contact_number;
-      if (whatsapp_number) request.whatsapp_number = whatsapp_number;
-    } else {
-      if (adminMessage) request.adminMessage = adminMessage;
-      try {
-        if (status) {
-          if (status === "approved" && request.status !== "approved") {
-            await updateCAPoints(request.ca_brought_by, 50);
-          } else if (status !== "approved" && request.status === "approved") {
-            await updateCAPoints(request.ca_brought_by, -50);
-          }
-        }
-      } catch (error) {
-        console.log(error);
+        );
       }
-    }
-    if (status) {
-      request.status = status;
-    }
-    const updatedRequest = await CARequest.findByIdAndUpdate(
-      request._id,
-      request,
-      { new: true }
-    ).populate("user");
-    if (!updatedRequest)
-      return next(new ErrorHandler("CA request couldn't be updated", 500));
+      if (
+        status !== undefined &&
+        !["pending", "approved", "rejected"].includes(status)
+      ) {
+        throw new ErrorHandler("Invalid CA request status", 400);
+      }
+
+      const nextStatus = status ?? request.status;
+      const previousReferral = request.ca_brought_by;
+      const wasApproved = request.status === "approved";
+      const previouslyCredited = wasApproved
+        ? request.creditedReferralCode === undefined
+          ? previousReferral
+          : request.creditedReferralCode
+        : null;
+
+      if (ca_brought_by !== undefined && ca_brought_by !== previousReferral) {
+        const referral = await validateReferral(
+          ca_brought_by,
+          request.user,
+          session
+        );
+        if (
+          !isAdmin &&
+          nextStatus === "approved" &&
+          referral !== (previousReferral || "")
+        ) {
+          throw new ErrorHandler(
+            "Resubmit this application as pending to change its referral",
+            403
+          );
+        }
+        request.ca_brought_by = referral;
+      }
+
+      request.set(applicationDetails(req.body));
+      if (isAdmin && adminMessage !== undefined)
+        request.adminMessage = adminMessage;
+      request.status = nextStatus;
+      const referralChanged = request.ca_brought_by !== previousReferral;
+      let nextCredit = previouslyCredited;
+      if (nextStatus !== "approved") {
+        nextCredit = null;
+      } else if (!wasApproved || referralChanged) {
+        const code = request.ca_brought_by;
+        const referrer =
+          code && code !== request.referralCode
+            ? await CARequest.exists({ referralCode: code }).session(session)
+            : null;
+        nextCredit = referrer ? code : null;
+      }
+      request.creditedReferralCode = nextCredit;
+      await request.save({ session });
+
+      if (previouslyCredited !== nextCredit) {
+        await updateCAPoints(
+          previouslyCredited,
+          -caScoring.caApplicationApproval,
+          { session }
+        );
+        await updateCAPoints(nextCredit, caScoring.caApplicationApproval, {
+          session,
+        });
+      }
+      await request.populate("user");
+      const result = request.toObject();
+      delete result.creditedReferralCode;
+      return result;
+    });
     res.status(200).json(updatedRequest);
   } catch (error) {
     next(error);
@@ -130,14 +194,20 @@ export const getCALeaderboard = async (req, res, next) => {
     })
       .populate("user", "name")
       .sort({ points: -1 });
-    const ca_leaderboard = ca_requests.map((request) => {
-      return {
+    const entries = ca_requests
+      .filter((request) => request.user)
+      .map((request) => ({
         name: request.user.name,
         institute: request.institute,
         points: request.points,
-      };
-    });
-    res.status(200).json(ca_leaderboard);
+      }));
+    res
+      .status(200)
+      .json(
+        req.query.includeScoring === "true"
+          ? { entries, scoring: caScoring }
+          : entries
+      );
   } catch (error) {
     next(error);
   }

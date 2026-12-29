@@ -2,7 +2,7 @@ import jwt from "jsonwebtoken";
 import { User } from "../models/user.js";
 import ErrorHandler from "./error.js";
 import passport from "passport";
-import { frontendUrl } from "../config/constants.js";
+import { googleRedirect } from "../utils/googleRedirect.js";
 
 export const isAuthenticated = async (req, res, next) => {
   try {
@@ -26,14 +26,24 @@ export const isAuthenticated = async (req, res, next) => {
 };
 
 export const cbMiddleware = (req, res, next) => {
-  const state = JSON.parse(req.query.state || "{}");
-  const frontend = state.frontendUrl || frontendUrl;
-  const referralCode = state.referralCode || "";
+  let state;
+  try {
+    state = JSON.parse(req.query.state || "{}");
+  } catch {
+    return next(new ErrorHandler("Invalid Google callback state", 400));
+  }
+  const { referralCode, returnTo } = state ?? {};
+  req.referralCode =
+    typeof referralCode === "string" ? referralCode : undefined;
+  req.returnTo = typeof returnTo === "string" ? returnTo : undefined;
+
   const callBack = passport.authenticate("google", {
-    failureRedirect: `${frontend}backend_redirect?error=unknown`,
+    failureRedirect: googleRedirect(
+      "/backend_redirect",
+      { error: "unknown" },
+      req.returnTo
+    ),
     session: false,
   });
-  req.frontendUrl = frontend;
-  req.referralCode = referralCode;
   callBack(req, res, next);
 };

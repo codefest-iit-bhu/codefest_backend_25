@@ -95,12 +95,15 @@ export const sendVerification = async (
     await Verification.findOneAndUpdate(
       { email: to },
       {
-        name,
-        email: to,
-        code: otp,
-        password,
-        expiry: new Date(Date.now() + 60 * 60 * 1000),
-        referralCode,
+        $set: {
+          name,
+          email: to,
+          code: otp,
+          password,
+          expiry: new Date(Date.now() + 60 * 60 * 1000),
+          ...(referralCode ? { referralCode } : {}),
+        },
+        ...(referralCode ? {} : { $unset: { referralCode: 1 } }),
       },
       { upsert: true }
     );

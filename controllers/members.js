@@ -3,7 +3,7 @@ import { Members } from "../models/members.js";
 import ErrorHandler from "../middlewares/error.js";
 import { Team } from "../models/team.js";
 import { User } from "../models/user.js";
-import { updateCAPoints } from "../utils/features.js";
+import { caScoring, updateCAPoints } from "../utils/caScoring.js";
 import { requireOpenRegistration } from "../utils/eventRegistration.js";
 
 export const joinTeam = async (req, res, next) => {
@@ -39,7 +39,7 @@ export const joinTeam = async (req, res, next) => {
 
     try {
       if (req.user.referredBy) {
-        await updateCAPoints(req.user.referredBy, 10);
+        await updateCAPoints(req.user.referredBy, caScoring.eventRegistration);
       }
     } catch (error) {
       console.error(error);
@@ -75,34 +75,30 @@ export const getMembers = async (req, res, next) => {
 export const deleteMember = async (req, res, next) => {
   try {
     const { userId, teamId } = req.body;
-    const member = await Members.findOne({
-      user: userId,
-      team: teamId,
-    }).populate({ path: "team", select: "teamLeader" });
+    await Members.db.transaction(async (session) => {
+      const member = await Members.findOne({ user: userId, team: teamId })
+        .session(session)
+        .populate("team", "teamLeader");
+      if (!member?.team) throw new ErrorHandler("Member Not Found", 404);
 
-    const teamLeader = member.team.teamLeader.toString();
-    if (!member) {
-      return next(new ErrorHandler("Member Not Found", 404));
-    }
-    if (userId === teamLeader) {
-      return next(new ErrorHandler("Team Leader Cannot be Deleted", 400));
-    }
-    if (
-      req.user._id.toString() !== teamLeader &&
-      req.user._id.toString() !== userId
-    ) {
-      return next(new ErrorHandler("Unauthorized to delete the user", 401));
-    }
-    await Members.deleteOne({ user: userId, team: teamId });
-
-    const user = await User.findById(userId);
-    try {
-      if (user.referredBy) {
-        await updateCAPoints(req.user.referredBy, -10);
+      const teamLeader = member.team.teamLeader.toString();
+      const memberUserId = member.user.toString();
+      if (memberUserId === teamLeader) {
+        throw new ErrorHandler("Team Leader Cannot be Deleted", 400);
       }
-    } catch (error) {
-      console.error(error);
-    }
+      if (
+        req.user._id.toString() !== teamLeader &&
+        req.user._id.toString() !== memberUserId
+      ) {
+        throw new ErrorHandler("Unauthorized to delete the user", 401);
+      }
+
+      const user = await User.findById(member.user, "referredBy", { session });
+      await member.deleteOne({ session });
+      await updateCAPoints(user?.referredBy, -caScoring.eventRegistration, {
+        session,
+      });
+    });
 
     res.status(200).json({
       status: "success",

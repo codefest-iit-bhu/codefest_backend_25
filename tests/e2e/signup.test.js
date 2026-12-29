@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { app } from "../../app.js";
 import { User } from "../../models/user.js";
 import { Verification } from "../../models/verification.js";
+import { createAccount } from "../helpers/account.js";
 import { createTransport, sendMail } from "../mocks/email.js";
 
 afterEach(() => {
@@ -89,4 +90,56 @@ it("fails signup before opening SMTP if SES credentials are missing", async () =
 
   expect(createTransport).not.toHaveBeenCalled();
   expect(await Verification.exists({ email: signup.email })).toBeNull();
+});
+
+it("credits an explicit account signup referral and clears it from a later CA-only signup attempt", async () => {
+  const referrer = await createAccount("Referrer");
+  const admin = await createAccount("Admin", "admin");
+  const { body: application } = await referrer
+    .request("post", "/ca")
+    .send({ institute: "Institute" })
+    .expect(201);
+  await admin
+    .request("patch", `/ca/${application._id}`)
+    .send({ status: "approved" })
+    .expect(200);
+
+  const signupPath = "/api/v1/auth/signup";
+  const verifyPath = "/api/v1/auth/verify_email";
+  await request(app)
+    .post(signupPath)
+    .send({ ...signup, referralCode: application.referralCode })
+    .expect(200);
+  const { code } = await Verification.findOne({ email: signup.email });
+  const verifyReferred = () =>
+    request(app).post(verifyPath).send({ email: signup.email, otp: code });
+  const results = await Promise.all([verifyReferred(), verifyReferred()]);
+  expect(results.map(({ status }) => status).sort()).toEqual([201, 400]);
+  expect((await User.findOne({ email: signup.email })).referredBy).toBe(
+    application.referralCode
+  );
+  expect((await referrer.request("get", "/ca/my")).body.points).toBe(20);
+
+  const second = { ...signup, email: "next-student@example.test" };
+  await request(app)
+    .post(signupPath)
+    .send({ ...second, referralCode: application.referralCode })
+    .expect(200);
+  await request(app)
+    .post(signupPath)
+    .send({
+      ...second,
+      returnTo: `/ca-register?referralCode=${application.referralCode}`,
+    })
+    .expect(200);
+  const verification = await Verification.findOne({ email: second.email });
+  expect(verification.referralCode).toBeUndefined();
+  await request(app)
+    .post(verifyPath)
+    .send({ email: second.email, otp: verification.code })
+    .expect(201);
+  expect(
+    (await User.findOne({ email: second.email })).referredBy
+  ).toBeUndefined();
+  expect((await referrer.request("get", "/ca/my")).body.points).toBe(20);
 });

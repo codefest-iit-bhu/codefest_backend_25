@@ -65,9 +65,9 @@ it("creates a Google account, sets its password, and signs it in on a later call
     .query({ code: "test-code", state })
     .expect(302);
   expect(exchange).toHaveBeenCalledTimes(1);
-  expect(first.headers.location).toBe(
-    `${frontendUrl}setPassword?email=${email}`
-  );
+  const setup = new URL(first.headers.location);
+  expect(setup.origin + setup.pathname).toBe(`${frontendUrl}setPassword`);
+  expect(setup.searchParams.get("email")).toBe(email);
   const user = await User.findOne({ email }).select("+password");
   expect(user).toMatchObject({
     name: googleProfile.displayName,
@@ -119,4 +119,36 @@ it("redirects a denied Google sign-in without exchanging a code or creating a us
   );
   expect(exchange).not.toHaveBeenCalled();
   expect(await User.countDocuments()).toBe(0);
+});
+
+it("carries a CA return destination through each Google callback without signup attribution", async () => {
+  mockGoogleResponse();
+  const returnTo = "/ca-register?referralCode=CAINVITE";
+  const start = await request(app)
+    .get(startUrl)
+    .query({ returnTo })
+    .expect(302);
+  const state = new URL(start.headers.location).searchParams.get("state");
+  expect(JSON.parse(state).returnTo).toBe(returnTo);
+  const first = await request(app)
+    .get(callbackUrl)
+    .query({ code: "test-code", state })
+    .expect(302);
+  const setup = new URL(first.headers.location);
+  expect(setup.pathname).toBe("/setPassword");
+  expect(setup.searchParams.get("returnTo")).toBe(returnTo);
+  expect(
+    (await User.findOne({ email: googleProfile.emails[0].value })).referredBy
+  ).toBeUndefined();
+  await request(app)
+    .post("/api/v1/auth/set-password")
+    .send({ email: googleProfile.emails[0].value, password: "test-password" })
+    .expect(201);
+  const second = await request(app)
+    .get(callbackUrl)
+    .query({ code: "second-code", state })
+    .expect(302);
+  const redirect = new URL(second.headers.location);
+  expect(redirect.pathname).toBe("/backend_redirect");
+  expect(redirect.searchParams.get("returnTo")).toBe(returnTo);
 });
