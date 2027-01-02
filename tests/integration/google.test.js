@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { app } from "../../app.js";
 import { Session } from "../../models/session.js";
 import { User } from "../../models/user.js";
+import { createAccount } from "../helpers/account.js";
 
 const startUrl = "/api/v1/Oauth2/google";
 const callbackUrl = `${startUrl}/callback`;
@@ -151,4 +152,33 @@ it("carries a CA return destination through each Google callback without signup 
   const redirect = new URL(second.headers.location);
   expect(redirect.pathname).toBe("/backend_redirect");
   expect(redirect.searchParams.get("returnTo")).toBe(returnTo);
+});
+
+it("credits completed Google signups with normalized referral codes", async () => {
+  mockGoogleResponse();
+  const referrer = await createAccount("Google Referrer");
+  const { body: ca } = await referrer
+    .request("post", "/ca")
+    .send({ institute: "Institute" })
+    .expect(201);
+  const email = googleProfile.emails[0].value;
+  await request(app)
+    .get(callbackUrl)
+    .query({
+      code: "test-code",
+      state: JSON.stringify({
+        referralCode: ` ${ca.referralCode.toLowerCase()} `,
+      }),
+    })
+    .expect(302);
+
+  expect((await referrer.request("get", "/ca/my")).body.points).toBe(0);
+  const complete = () =>
+    request(app)
+      .post("/api/v1/auth/set-password")
+      .send({ email, password: "test-password" });
+  await complete().expect(201);
+  await complete().expect(400);
+  expect((await User.findOne({ email })).referredBy).toBe(ca.referralCode);
+  expect((await referrer.request("get", "/ca/my")).body.points).toBe(20);
 });

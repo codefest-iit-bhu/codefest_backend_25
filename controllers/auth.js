@@ -7,7 +7,11 @@ import jwt from "jsonwebtoken";
 import { generateOTP, sendVerification } from "../utils/sendVerification.js";
 import { Verification } from "../models/verification.js";
 import validator from "validator";
-import { caScoring, updateCAPoints } from "../utils/caScoring.js";
+import {
+  caScoring,
+  normalizeCAReferral,
+  updateCAPoints,
+} from "../utils/caScoring.js";
 import { googleRedirect } from "../utils/googleRedirect.js";
 
 export const signup = async (req, res, next) => {
@@ -37,7 +41,14 @@ export const signup = async (req, res, next) => {
 
     const hashedpswd = await bcrypt.hash(password, 10);
 
-    sendVerification(email, generateOTP(), name, hashedpswd, referralCode, res);
+    await sendVerification(
+      email,
+      generateOTP(),
+      name,
+      hashedpswd,
+      normalizeCAReferral(referralCode),
+      res
+    );
   } catch (error) {
     next(error);
   }
@@ -63,7 +74,8 @@ export const createGoogleUser = async (
 
 export const googleCallback = async (user, req, res, next) => {
   try {
-    const { referralCode, returnTo } = req;
+    const { returnTo } = req;
+    const referralCode = normalizeCAReferral(req.referralCode);
     const email = user.emails[0].value;
     let googleUser = await User.findOne({ email }).select("+password");
 
@@ -131,9 +143,9 @@ export const passwordSetter = async (req, res, next) => {
       if (account.password) throw new ErrorHandler("Password Already Set", 400);
 
       account.password = await bcrypt.hash(password, 10);
+      account.referredBy = normalizeCAReferral(account.referredBy) || undefined;
       await account.save({ session });
       await updateCAPoints(account.referredBy, caScoring.accountSignup, {
-        approvedOnly: true,
         session,
       });
       return account;
@@ -218,19 +230,20 @@ export const verifyEmail = async (req, res, next) => {
       }
 
       await verification.deleteOne({ session });
+      const referredBy =
+        normalizeCAReferral(verification.referralCode) || undefined;
       const [account] = await User.create(
         [
           {
             name: verification.name,
             email: verification.email,
             password: verification.password,
-            referredBy: verification.referralCode,
+            referredBy,
           },
         ],
         { session }
       );
-      await updateCAPoints(verification.referralCode, caScoring.accountSignup, {
-        approvedOnly: true,
+      await updateCAPoints(referredBy, caScoring.accountSignup, {
         session,
       });
       return account;

@@ -1,45 +1,148 @@
-import mongoose from "mongoose";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { config } from "dotenv";
-import { CARequest } from "../models/ca_request.js";
+import mongoose from "mongoose";
+import { CARequest, caApplicationOrder } from "../models/ca_request.js";
 import { Members } from "../models/members.js";
+import { Team } from "../models/team.js";
 import { User } from "../models/user.js";
-config({ path: "../.env" });
+import { caScoring, normalizeCAReferral } from "../utils/caScoring.js";
 
-mongoose
-    .connect(process.env.MONGO_SCRIPT_URI, { dbName: "codefest" })
-    .then(async (c) => {
-        console.log(`Database connected with ${c.connection.host}`);
-        const ca_requests = await CARequest.find()
-        const members = await Members.find().populate("user", "_id, referredBy");
-        const users = await User.find();
-        const cas = await CARequest.find({ status: "approved" })
-        let i = 1;
-        console.log("Total requests: ", ca_requests.length);
-        let pointUpdateDate = new Date("2025-01-29T15:00:00"); // Set time to 3 PM UTC
-        pointUpdateDate = new Date(pointUpdateDate.toLocaleString("en-US", { timeZone: "Asia/Kolkata" }));
-        for (const ca_request of ca_requests) {
-            console.log("Request ", i);
-            const users_referred_before = users.filter(user => user.referredBy === ca_request.referralCode && user.createdAt < pointUpdateDate);
-            const users_referred_after = users.filter(user => user.referredBy === ca_request.referralCode && user.createdAt >= pointUpdateDate);
-            const cas_referred_before = cas.filter(ca => ca.ca_brought_by === ca_request.referralCode && (!ca.createdAt || ca.createdAt < pointUpdateDate));
-            const cas_referred_after = cas.filter(ca => ca.ca_brought_by === ca_request.referralCode && (ca.createdAt && ca.createdAt >= pointUpdateDate));
-            const numMembersReferred_before = members.filter(member => {
-                if (member.user && member.user.referredBy && member.createdAt < pointUpdateDate) {
-                    return member.user.referredBy === ca_request.referralCode
-                }
-                return false
-            }).length
-            const numMembersReferred_after = members.filter(member => {
-                if (member.user && member.user.referredBy && member.createdAt >= pointUpdateDate) {
-                    return member.user.referredBy === ca_request.referralCode
-                }
-                return false
-            }).length
-            await CARequest.findOneAndUpdate(
-                { referralCode: ca_request.referralCode },
-                { points: (numMembersReferred_before * 10 + users_referred_before.length * 10 + cas_referred_before.length * 30) + (numMembersReferred_after * 15 + users_referred_after.length * 10 + cas_referred_after.length * 30) },
-            );
-            i += 1;
+export async function reconcileCAPoints({ apply = false } = {}) {
+  return CARequest.db.transaction(async (session) => {
+    const applications = await CARequest.find(
+      {},
+      "user referralCode points status ca_brought_by +creditedReferralCode"
+    )
+      .sort(caApplicationOrder)
+      .session(session)
+      .lean();
+    const totals = new Map(
+      applications.map(({ referralCode }) => [referralCode, 0])
+    );
+    const credit = (referral, points) => {
+      const code = normalizeCAReferral(referral);
+      if (code && totals.has(code)) totals.set(code, totals.get(code) + points);
+    };
+
+    const signups = await User.find(
+      {
+        referredBy: { $type: "string" },
+        password: { $type: "string", $ne: "" },
+      },
+      "referredBy"
+    )
+      .session(session)
+      .lean();
+    for (const user of signups) {
+      credit(user.referredBy, caScoring.accountSignup);
+    }
+
+    const teams = await Team.find({}, "event").session(session).lean();
+    const teamEvents = new Map(
+      teams.map((team) => [team._id.toString(), team.event.toString()])
+    );
+    const members = await Members.find({}, "user team event")
+      .session(session)
+      .populate("user", "referredBy")
+      .lean();
+    for (const member of members) {
+      if (
+        member.user &&
+        teamEvents.get(String(member.team)) === String(member.event)
+      ) {
+        credit(member.user.referredBy, caScoring.eventRegistration);
+      }
+    }
+
+    const creditChanges = new Map();
+    const seenApplicants = new Set();
+    for (const application of applications) {
+      if (!application.user) continue;
+      const userId = application.user.toString();
+      const isFirstApplication = !seenApplicants.has(userId);
+      seenApplicants.add(userId);
+      if (application.status !== "approved") continue;
+      if (!isFirstApplication) {
+        if (application.creditedReferralCode !== null) {
+          creditChanges.set(application._id, null);
         }
-        console.log("Done")
-    }).catch(err => console.log(err))
+        continue;
+      }
+      const referral = normalizeCAReferral(
+        application.creditedReferralCode ?? application.ca_brought_by
+      );
+      if (
+        !referral ||
+        referral === application.referralCode ||
+        !totals.has(referral)
+      ) {
+        continue;
+      }
+      credit(referral, caScoring.caApplicationApproval);
+      if (application.creditedReferralCode == null) {
+        creditChanges.set(application._id, referral);
+      }
+    }
+
+    const changes = applications.flatMap((application) => {
+      const points = totals.get(application.referralCode);
+      const creditedReferralCode = creditChanges.get(application._id);
+      return points === application.points && creditedReferralCode === undefined
+        ? []
+        : [
+            {
+              id: application._id,
+              previousPoints: application.points ?? 0,
+              points,
+              ...(creditedReferralCode === undefined
+                ? {}
+                : { creditedReferralCode }),
+            },
+          ];
+    });
+    if (apply && changes.length > 0) {
+      await CARequest.bulkWrite(
+        changes.map(({ id, previousPoints, ...fields }) => ({
+          updateOne: { filter: { _id: id }, update: { $set: fields } },
+        })),
+        { session }
+      );
+    }
+    return changes;
+  });
+}
+
+if (
+  process.argv[1] &&
+  resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
+  try {
+    const args = process.argv.slice(2);
+    const apply = args[0] === "--apply";
+    if (args.length > (apply ? 1 : 0)) {
+      throw new Error("Usage: node scripts/updateCAPoints.js [--apply]");
+    }
+    config({ path: fileURLToPath(new URL("../.env", import.meta.url)) });
+    if (!process.env.MONGO_SCRIPT_URI) {
+      throw new Error(
+        "Set MONGO_SCRIPT_URI to the intended MongoDB replica set."
+      );
+    }
+    await mongoose.connect(process.env.MONGO_SCRIPT_URI, {
+      dbName: "codefest",
+    });
+    const changes = await reconcileCAPoints({ apply });
+    console.table(
+      changes.map((change) => ({ ...change, id: change.id.toString() }))
+    );
+    console.log(
+      `${apply ? "Updated" : "Would update"} ${changes.length} CA record(s).`
+    );
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
+  } finally {
+    await mongoose.disconnect();
+  }
+}

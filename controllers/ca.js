@@ -1,7 +1,12 @@
 import ErrorHandler from "../middlewares/error.js";
-import { CARequest } from "../models/ca_request.js";
+import { CARequest, caApplicationOrder } from "../models/ca_request.js";
+import { User } from "../models/user.js";
 import { generateCAReferral } from "../utils/features.js";
-import { caScoring, updateCAPoints } from "../utils/caScoring.js";
+import {
+  caScoring,
+  normalizeCAReferral,
+  updateCAPoints,
+} from "../utils/caScoring.js";
 
 const applicationFields = [
   "institute",
@@ -25,7 +30,7 @@ async function validateReferral(value, userId, session) {
   if (typeof value !== "string") {
     throw new ErrorHandler("Invalid Campus Ambassador referral code", 400);
   }
-  const referralCode = value.trim().toUpperCase();
+  const referralCode = normalizeCAReferral(value);
   if (!referralCode) return "";
 
   const referrer = await CARequest.findOne({ referralCode }, "user", {
@@ -45,19 +50,36 @@ async function validateReferral(value, userId, session) {
 
 export const register = async (req, res, next) => {
   try {
-    const request = await CARequest.findOne({ user: req.user._id });
-    if (request)
-      return next(new ErrorHandler("CA Request already exists", 400));
-    const ca_brought_by = await validateReferral(
-      req.body.ca_brought_by,
-      req.user._id
-    );
-    const referralCode = await generateCAReferral();
-    const newRequest = await CARequest.create({
-      ...applicationDetails(req.body),
-      user: req.user._id,
-      ca_brought_by,
-      referralCode,
+    const user = req.user._id;
+    const newRequest = await CARequest.db.transaction(async (session) => {
+      // Serialize first applications for the same account.
+      const { matchedCount } = await User.updateOne(
+        { _id: user },
+        { $inc: { __v: 1 } },
+        { session }
+      );
+      if (!matchedCount) throw new ErrorHandler("Invalid JWT Token", 401);
+      if (await CARequest.exists({ user }).session(session)) {
+        throw new ErrorHandler("CA Request already exists", 400);
+      }
+      const ca_brought_by = await validateReferral(
+        req.body.ca_brought_by,
+        user,
+        session
+      );
+      const referralCode = await generateCAReferral();
+      const [application] = await CARequest.create(
+        [
+          {
+            ...applicationDetails(req.body),
+            user,
+            ca_brought_by,
+            referralCode,
+          },
+        ],
+        { session }
+      );
+      return application;
     });
     res.status(201).json(newRequest);
   } catch (error) {
@@ -67,7 +89,9 @@ export const register = async (req, res, next) => {
 
 export const getMyRequest = async (req, res, next) => {
   try {
-    const request = await CARequest.findOne({ user: req.user._id });
+    const request = await CARequest.findOne({ user: req.user._id }).sort(
+      caApplicationOrder
+    );
     if (!request) return res.status(200).json({});
     res.status(200).json(request);
   } catch (error) {
@@ -117,31 +141,46 @@ export const updateRequest = async (req, res, next) => {
       }
 
       const nextStatus = status ?? request.status;
+      if (nextStatus === "approved") {
+        const first = await CARequest.findOne({ user: request.user }, "_id", {
+          session,
+        }).sort(caApplicationOrder);
+        if (!first._id.equals(request._id)) {
+          throw new ErrorHandler(
+            "Only the first CA application can be approved",
+            409
+          );
+        }
+      }
       const previousReferral = request.ca_brought_by;
+      const legacyReferral = normalizeCAReferral(previousReferral);
+      // Approvals made before credit was tracked looked up the raw code.
+      const legacyCredit =
+        legacyReferral &&
+        legacyReferral === previousReferral &&
+        legacyReferral !== request.referralCode
+          ? legacyReferral
+          : null;
       const wasApproved = request.status === "approved";
       const previouslyCredited = wasApproved
         ? request.creditedReferralCode === undefined
-          ? previousReferral
+          ? legacyCredit
           : request.creditedReferralCode
         : null;
 
       if (ca_brought_by !== undefined && ca_brought_by !== previousReferral) {
-        const referral = await validateReferral(
-          ca_brought_by,
-          request.user,
-          session
-        );
-        if (
-          !isAdmin &&
-          nextStatus === "approved" &&
-          referral !== (previousReferral || "")
-        ) {
+        if (isAdmin) {
+          request.ca_brought_by = await validateReferral(
+            ca_brought_by,
+            request.user,
+            session
+          );
+        } else if (normalizeCAReferral(ca_brought_by) !== legacyReferral) {
           throw new ErrorHandler(
-            "Resubmit this application as pending to change its referral",
+            "Your CA referral is locked after submission",
             403
           );
         }
-        request.ca_brought_by = referral;
       }
 
       request.set(applicationDetails(req.body));
@@ -152,8 +191,12 @@ export const updateRequest = async (req, res, next) => {
       let nextCredit = previouslyCredited;
       if (nextStatus !== "approved") {
         nextCredit = null;
-      } else if (!wasApproved || referralChanged) {
-        const code = request.ca_brought_by;
+      } else if (
+        !wasApproved ||
+        referralChanged ||
+        previouslyCredited === null
+      ) {
+        const code = normalizeCAReferral(request.ca_brought_by);
         const referrer =
           code && code !== request.referralCode
             ? await CARequest.exists({ referralCode: code }).session(session)
@@ -186,21 +229,25 @@ export const updateRequest = async (req, res, next) => {
 
 export const getCALeaderboard = async (req, res, next) => {
   try {
-    const ca_requests = await CARequest.find({
-      $or: [
-        { status: "approved" },
-        { $and: [{ status: { $ne: "approved" } }, { points: { $gt: 0 } }] },
-      ],
-    })
+    const applications = await CARequest.find({}, "user institute points")
       .populate("user", "name")
-      .sort({ points: -1 });
-    const entries = ca_requests
-      .filter((request) => request.user)
-      .map((request) => ({
-        name: request.user.name,
-        institute: request.institute,
-        points: request.points,
-      }));
+      .sort(caApplicationOrder);
+    const scores = new Map();
+    for (const application of applications) {
+      if (!application.user) continue;
+      const userId = application.user.id;
+      if (!scores.has(userId)) {
+        scores.set(userId, {
+          name: application.user.name,
+          institute: application.institute,
+          points: 0,
+        });
+      }
+      scores.get(userId).points += application.points ?? 0;
+    }
+    const entries = [...scores.values()].sort(
+      (first, second) => second.points - first.points
+    );
     res
       .status(200)
       .json(

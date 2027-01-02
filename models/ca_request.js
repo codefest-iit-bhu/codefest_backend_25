@@ -1,5 +1,7 @@
 import mongoose from "mongoose";
 
+export const caApplicationOrder = { createdAt: 1, _id: 1 };
+
 const schema = new mongoose.Schema({
   user: {
     type: mongoose.Schema.Types.ObjectId,

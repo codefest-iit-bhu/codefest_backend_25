@@ -14,7 +14,7 @@ This is the backend for Codefest'25, fest conducted by CSE department of IIT (BH
 
 - Create a .env in the root folder using the .env.example given.
 - Point the application at a MongoDB replica set or sharded cluster. CA application
-  updates, signup completion, and team or member removal use transactions. For local
+  updates, signup completion, and team registration and removal use transactions. For local
   development, a single-node replica set is sufficient. Set
   `LOCAL_MONGO_URI=mongodb://127.0.0.1:27017/?replicaSet=rs0` if the local
   replica set is named `rs0`.
@@ -32,6 +32,28 @@ starts a disposable single-node MongoDB replica set on loopback. It runs without
 file or a hosted database. MongoDB Memory Server downloads its binary on
 the first run. Set `MONGOMS_SYSTEM_BINARY` to use a local `mongod`.
 See [tests/README.md](tests/README.md) for individual commands.
+
+## Campus Ambassador points
+
+A valid referral earns 20 points when account signup is completed, 10 points
+for each active event registration, and 50 points when a referred CA application
+is approved. Signup and event points can accrue while the referrer's application
+is pending. The CA leaderboard includes every applicant with an existing account.
+
+A CA invite can be used on the account's first CA application, including after
+logging in or creating an account. Applicants can edit their application details
+after submitting. CA referral corrections are restricted to admins.
+
+To preview corrections to existing CA totals, set `MONGO_SCRIPT_URI` to the
+intended replica set and run `node scripts/updateCAPoints.js`. The preview uses
+the current scoring rates and the referral codes saved on accounts and
+applications. An approved CA application with a saved, valid CA referral code
+can recover a missed 50-point award. A referral code saved only at signup
+counts toward signup and event points. When an account has duplicate CA
+applications, only the oldest application can earn the 50-point approval award.
+The leaderboard combines the points already stored across that account's codes.
+To write the previewed totals, pause signup, registration, and CA approval
+writes, then run `node scripts/updateCAPoints.js --apply`.
 
 ## Contribution
 

@@ -3,6 +3,7 @@ import request from "supertest";
 import { afterEach, expect, it, vi } from "vitest";
 import { app } from "../../app.js";
 import { User } from "../../models/user.js";
+import { Events } from "../../models/events.js";
 import { Verification } from "../../models/verification.js";
 import { createAccount } from "../helpers/account.js";
 import { createTransport, sendMail } from "../mocks/email.js";
@@ -142,4 +143,43 @@ it("credits an explicit account signup referral and clears it from a later CA-on
     (await User.findOne({ email: second.email })).referredBy
   ).toBeUndefined();
   expect((await referrer.request("get", "/ca/my")).body.points).toBe(20);
+});
+
+it("credits a verified signup to a pending ambassador and carries the referral into registration", async () => {
+  const referrer = await createAccount("Pending Referrer");
+  const { body: ca } = await referrer
+    .request("post", "/ca")
+    .send({ institute: "Institute" })
+    .expect(201);
+  await request(app)
+    .post("/api/v1/auth/signup")
+    .send({ ...signup, referralCode: `  ${ca.referralCode.toLowerCase()}  ` })
+    .expect(200);
+  const { code } = await Verification.findOne({ email: signup.email });
+  const { body: verified } = await request(app)
+    .post("/api/v1/auth/verify_email")
+    .send({ email: signup.email, otp: code })
+    .expect(201);
+  expect((await User.findOne({ email: signup.email })).referredBy).toBe(
+    ca.referralCode
+  );
+  expect((await referrer.request("get", "/ca/my")).body.points).toBe(20);
+
+  const event = await Events.create({
+    eventId: "referral-event",
+    eventDeadline: new Date(Date.now() + 60_000),
+    maxMembers: 1,
+    registrations_open: true,
+  });
+  await request(app)
+    .post("/api/v1/team/create")
+    .auth(verified.token, { type: "bearer" })
+    .send({ eventId: event.eventId, teamName: "Referred Team" })
+    .expect(201);
+  const leaderboard = await request(app)
+    .get("/api/v1/ca/leaderboard")
+    .expect(200);
+  expect(leaderboard.body).toEqual([
+    { name: "Pending Referrer", institute: "Institute", points: 30 },
+  ]);
 });

@@ -4,46 +4,43 @@ import ErrorHandler from "../middlewares/error.js";
 import { Team } from "../models/team.js";
 import { User } from "../models/user.js";
 import { caScoring, updateCAPoints } from "../utils/caScoring.js";
-import { requireOpenRegistration } from "../utils/eventRegistration.js";
+import {
+  checkNewRegistration,
+  requireOpenRegistration,
+} from "../utils/eventRegistration.js";
 
 export const joinTeam = async (req, res, next) => {
   try {
     const { teamCode } = req.body;
-    const team = await Team.findOne({ teamCode });
-    if (!team) return next(new ErrorHandler("Team not found", 404));
+    await Members.db.transaction(async (session) => {
+      // Join attempts must conflict with each other and with team deletion.
+      const team = await Team.findOneAndUpdate(
+        { teamCode },
+        { $inc: { __v: 1 } },
+        { session }
+      );
+      if (!team) throw new ErrorHandler("Team not found", 404);
 
-    const eventId = team.event;
-    const event = await Events.findById(eventId);
-    if (!event) return next(new ErrorHandler("Event Not Found", 404));
+      const event = await Events.findById(team.event).session(session);
+      if (!event) throw new ErrorHandler("Event Not Found", 404);
 
-    requireOpenRegistration(event);
-    const members = await Members.find({ team: team._id });
-    if (members.length >= event.maxMembers) {
-      return next(new ErrorHandler("Team is Full", 400));
-    }
-
-    const checkMember = await Members.findOne({
-      user: req.user._id,
-      event: eventId,
-    });
-    if (checkMember) {
-      return next(new ErrorHandler("Already Registered", 400));
-    }
-
-    requireOpenRegistration(event);
-    await Members.create({
-      team: team._id,
-      user: req.user._id,
-      event: eventId,
-    });
-
-    try {
-      if (req.user.referredBy) {
-        await updateCAPoints(req.user.referredBy, caScoring.eventRegistration);
+      requireOpenRegistration(event);
+      const count = await Members.countDocuments({ team: team._id }).session(
+        session
+      );
+      if (count >= event.maxMembers) {
+        throw new ErrorHandler("Team is Full", 400);
       }
-    } catch (error) {
-      console.error(error);
-    }
+      const user = await checkNewRegistration(req.user._id, event._id, session);
+      requireOpenRegistration(event);
+      await Members.create(
+        [{ team: team._id, user: user._id, event: event._id }],
+        { session }
+      );
+      await updateCAPoints(user.referredBy, caScoring.eventRegistration, {
+        session,
+      });
+    });
 
     res.status(201).json({
       success: true,

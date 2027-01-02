@@ -1,5 +1,5 @@
 import request from "supertest";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { app } from "../../app.js";
 import { CARequest } from "../../models/ca_request.js";
 import { User } from "../../models/user.js";
@@ -199,4 +199,51 @@ it("debits each member once when direct and whole-team removal overlap", async (
   expect(await Team.exists({ _id: team.id })).toBeNull();
   expect(await Members.countDocuments({ team: team.id })).toBe(0);
   expect((await CARequest.findById(ca._id)).points).toBe(0);
+});
+
+it("rolls back team creation and joining on a failed referral credit, then credits a retry once", async () => {
+  const captain = await createAccount("Captain");
+  const teammate = await createAccount("Teammate");
+  const referrer = await createAccount("Referrer");
+  const { body: ca } = await referrer
+    .request("post", "/ca")
+    .send({ institute: "Institute" })
+    .expect(201);
+  await User.updateMany(
+    { _id: { $in: [captain.id, teammate.id] } },
+    { referredBy: ` ${ca.referralCode.toLowerCase()} ` }
+  );
+  const event = await Events.create({
+    eventId: "credit-rollback",
+    eventDeadline: new Date(Date.now() + 60_000),
+    maxMembers: 2,
+    registrations_open: true,
+  });
+  const create = () =>
+    captain
+      .request("post", "/team/create")
+      .send({ eventId: event.eventId, teamName: "Retry Team" });
+  const credit = vi.spyOn(CARequest.collection, "findOneAndUpdate");
+  try {
+    credit.mockRejectedValueOnce(new Error("Test credit write failed"));
+    await create().expect(500);
+    expect(await Team.countDocuments({ event: event.id })).toBe(0);
+    expect(await Members.countDocuments({ event: event.id })).toBe(0);
+    const {
+      body: { teamCode },
+    } = await create().expect(201);
+    const join = () =>
+      teammate.request("post", "/member/join").send({ teamCode });
+    credit.mockRejectedValueOnce(new Error("Test credit write failed"));
+    await join().expect(500);
+    expect(await Members.countDocuments({ event: event.id })).toBe(1);
+    expect((await CARequest.findById(ca._id)).points).toBe(10);
+
+    const results = await Promise.all([join(), join()]);
+    expect(results.map(({ status }) => status).sort()).toEqual([201, 400]);
+    expect(await Members.countDocuments({ event: event.id })).toBe(2);
+    expect((await CARequest.findById(ca._id)).points).toBe(20);
+  } finally {
+    credit.mockRestore();
+  }
 });

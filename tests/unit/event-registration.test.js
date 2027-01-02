@@ -10,6 +10,7 @@ import { errorMiddleware } from "../../middlewares/error.js";
 import { Events } from "../../models/events.js";
 import { Members } from "../../models/members.js";
 import { Team } from "../../models/team.js";
+import { User } from "../../models/user.js";
 
 // HaXplore in the restored local catalog. The deadline is test data.
 const eventId = "4";
@@ -38,6 +39,11 @@ async function callController(controller, req = request) {
   return response;
 }
 
+function queryResult(value) {
+  const result = Promise.resolve(value);
+  return Object.assign(result, { session: () => result });
+}
+
 function failure(status, error) {
   return { status, body: { success: false, error } };
 }
@@ -45,6 +51,7 @@ function failure(status, error) {
 describe("event registration controllers", () => {
   let event;
   let team;
+  const session = {};
 
   beforeEach(() => {
     event = {
@@ -55,12 +62,19 @@ describe("event registration controllers", () => {
       eventDeadline: new Date(Date.now() + 60_000),
     };
     team = { _id: "local-team", event: event._id, teamName, teamCode };
-    vi.spyOn(Events, "findOne").mockResolvedValue(event);
-    vi.spyOn(Events, "findById").mockResolvedValue(event);
+    vi.spyOn(Team.db, "transaction").mockImplementation((run) => run(session));
+    vi.spyOn(Events, "findOne").mockReturnValue(queryResult(event));
+    vi.spyOn(Events, "findById").mockReturnValue(queryResult(event));
     vi.spyOn(Team, "findOne").mockResolvedValue(null);
     vi.spyOn(Team, "aggregate").mockResolvedValue([team]);
-    vi.spyOn(Team, "create").mockResolvedValue(team);
-    vi.spyOn(Members, "find").mockResolvedValue([]);
+    vi.spyOn(Team, "create").mockResolvedValue([team]);
+    vi.spyOn(Team, "exists").mockReturnValue(queryResult(null));
+    vi.spyOn(Team, "findOneAndUpdate").mockResolvedValue(team);
+    vi.spyOn(Members, "countDocuments").mockReturnValue(queryResult(0));
+    vi.spyOn(Members, "exists").mockReturnValue(queryResult(null));
+    vi.spyOn(User, "findByIdAndUpdate").mockImplementation(async (_id) => ({
+      _id,
+    }));
     vi.spyOn(Members, "findOne").mockResolvedValue(null);
     vi.spyOn(Members, "create").mockResolvedValue({});
   });
@@ -74,7 +88,7 @@ describe("event registration controllers", () => {
     ["name availability", nameAvailable],
     ["admin team list", getTeams],
   ])("%s returns 404 for an unknown event", async (_path, controller) => {
-    Events.findOne.mockResolvedValue(null);
+    Events.findOne.mockReturnValue(queryResult(null));
     const missingEventId = "6";
     const req = {
       ...request,
@@ -90,8 +104,7 @@ describe("event registration controllers", () => {
   });
 
   it("returns 404 when a team code references an unknown event", async () => {
-    Team.findOne.mockResolvedValue(team);
-    Events.findById.mockResolvedValue(null);
+    Events.findById.mockReturnValue(queryResult(null));
 
     expect(await callController(joinTeam)).toEqual(
       failure(404, "Event Not Found")
@@ -146,7 +159,6 @@ describe("event registration controllers", () => {
         teamCode: expect.stringMatching(/^[A-Z0-9]{5}$/),
       },
     });
-    Team.findOne.mockResolvedValue(team);
     const teammate = { ...user, _id: "local-teammate" };
     expect(
       await callController(joinTeam, { ...request, user: teammate })
@@ -154,24 +166,23 @@ describe("event registration controllers", () => {
       status: 201,
       body: { success: true, message: "Joined Team Successfully" },
     });
-    expect(Members.create).toHaveBeenNthCalledWith(1, {
-      team: team._id,
-      user: user._id,
-      event: event._id,
-    });
-    expect(Members.create).toHaveBeenNthCalledWith(2, {
-      team: team._id,
-      user: teammate._id,
-      event: event._id,
-    });
+    expect(Members.create).toHaveBeenNthCalledWith(
+      1,
+      [{ team: team._id, user: user._id, event: event._id }],
+      { session }
+    );
+    expect(Members.create).toHaveBeenNthCalledWith(
+      2,
+      [{ team: team._id, user: teammate._id, event: event._id }],
+      { session }
+    );
   });
 
   it("preserves duplicate registration checks while registration is open", async () => {
-    Members.findOne.mockResolvedValue({ team: team._id });
+    Members.exists.mockReturnValue(queryResult({ _id: "existing-member" }));
     expect(await callController(createTeam)).toEqual(
       failure(400, "Already Registered")
     );
-    Team.findOne.mockResolvedValue(team);
     expect(await callController(joinTeam)).toEqual(
       failure(400, "Already Registered")
     );
@@ -205,7 +216,6 @@ describe("event registration controllers", () => {
     "rejects code-based joins when %s",
     async (_reason, isOpen, offset, error) => {
       setRegistrationWindow(isOpen, offset);
-      Team.findOne.mockResolvedValue(team);
       expect(await callController(joinTeam)).toEqual(failure(400, error));
       expect(Members.create).not.toHaveBeenCalled();
     }
@@ -227,10 +237,9 @@ describe("event registration controllers", () => {
 
   it("rejects a join when checking existing membership reaches the deadline", async () => {
     const clock = setRegistrationWindow(true, 60_000);
-    Team.findOne.mockResolvedValue(team);
-    Members.findOne.mockImplementation(async () => {
+    Members.exists.mockImplementation(() => {
       clock.mockReturnValue(event.eventDeadline.getTime());
-      return null;
+      return queryResult(null);
     });
 
     expect(await callController(joinTeam)).toEqual(

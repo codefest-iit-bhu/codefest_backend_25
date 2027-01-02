@@ -2,49 +2,42 @@ import { Team } from "../models/team.js";
 import { Members } from "../models/members.js";
 import { Events } from "../models/events.js";
 import { generateRandomCode } from "../utils/features.js";
-import { requireOpenRegistration } from "../utils/eventRegistration.js";
+import {
+  checkNewRegistration,
+  requireOpenRegistration,
+} from "../utils/eventRegistration.js";
 import ErrorHandler from "../middlewares/error.js";
 import { caScoring, updateCAPoints } from "../utils/caScoring.js";
 
 export const createTeam = async (req, res, next) => {
   try {
-    let { teamName, eventId } = req.body;
-    const event = await Events.findOne({ eventId });
-    if (!event) return next(new ErrorHandler("Event Not Found", 404));
-    teamName = teamName.trim();
+    const { eventId } = req.body;
+    const teamCode = await Team.db.transaction(async (session) => {
+      const event = await Events.findOne({ eventId }).session(session);
+      if (!event) throw new ErrorHandler("Event Not Found", 404);
+      const teamName = req.body.teamName.trim();
 
-    if (await Team.findOne({ teamName, event: event._id })) {
-      return next(new ErrorHandler("Teamname Already Exists", 400));
-    }
-
-    if (await Members.findOne({ user: req.user._id, event: event._id })) {
-      return next(new ErrorHandler("Already Registered", 400));
-    }
-
-    requireOpenRegistration(event);
-
-    const teamCode = await generateRandomCode();
-    requireOpenRegistration(event);
-    const team = await Team.create({
-      teamName,
-      teamCode,
-      event: event._id,
-      teamLeader: req.user._id,
-    });
-
-    await Members.create({
-      team: team._id,
-      user: req.user._id,
-      event: event._id,
-    });
-
-    try {
-      if (req.user.referredBy) {
-        await updateCAPoints(req.user.referredBy, caScoring.eventRegistration);
+      if (await Team.exists({ teamName, event: event._id }).session(session)) {
+        throw new ErrorHandler("Teamname Already Exists", 400);
       }
-    } catch (error) {
-      console.error(error);
-    }
+
+      const user = await checkNewRegistration(req.user._id, event._id, session);
+      requireOpenRegistration(event);
+      const code = await generateRandomCode();
+      requireOpenRegistration(event);
+      const [team] = await Team.create(
+        [{ teamName, teamCode: code, event: event._id, teamLeader: user._id }],
+        { session }
+      );
+      await Members.create(
+        [{ team: team._id, user: user._id, event: event._id }],
+        { session }
+      );
+      await updateCAPoints(user.referredBy, caScoring.eventRegistration, {
+        session,
+      });
+      return code;
+    });
 
     res.status(201).json({
       success: true,
@@ -72,7 +65,11 @@ export const deleteTeam = async (req, res, next) => {
       await team.deleteOne({ session });
       await Members.deleteMany({ team: team._id }).session(session);
       for (const member of members) {
-        await updateCAPoints(member.user?.referredBy, -caScoring.eventRegistration, { session });
+        await updateCAPoints(
+          member.user?.referredBy,
+          -caScoring.eventRegistration,
+          { session }
+        );
       }
     });
 
